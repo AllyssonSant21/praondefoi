@@ -1906,18 +1906,20 @@ function render(){
       const top = list.slice(0, 4), resto = list.slice(4), vResto = r2(resto.reduce((t, [, v]) => t + v, 0));
       const pct = v => totalGastos ? v / totalGastos * 100 : 0;
       const partes = top.map(([n, v], i) => ({ n, v, cor: cores[i] })).concat(resto.length ? [{ n: resto.length === 1 ? resto[0][0] : `mais ${resto.length}`, v: vResto, cor: 'var(--vn-i5)', resto: resto.length > 1 }] : []);
+      const pctF = pct100(partes.map(p => p.v));
       el.innerHTML = `<div class="vn-fita-cab"><span>Pra onde foi</span><span class="num">${brl(totalGastos)} em gastos</span></div>
-        <div class="vn-fita-barra" role="img" aria-label="${esc(partes.map(p => `${p.n} ${Math.round(pct(p.v))}%`).join(', '))}">${partes.map(p => `<span style="width:${pct(p.v).toFixed(2)}%;background:${p.cor}"></span>`).join('')}</div>
-        <div class="vn-fita-leg num">${partes.map((p, i) => `<span><i style="background:${p.cor}"></i>${i === 0 ? `<b>${esc(p.n)}</b>` : esc(p.n)} ${Math.round(pct(p.v))}%</span>`).join('')}</div>`;
+        <div class="vn-fita-barra" role="img" aria-label="${esc(partes.map((p, i) => `${p.n} ${pctF[i]}%`).join(', '))}">${partes.map(p => `<span style="width:${pct(p.v).toFixed(2)}%;background:${p.cor}"></span>`).join('')}</div>
+        <div class="vn-fita-leg num">${partes.map((p, i) => `<span><i style="background:${p.cor}"></i>${i === 0 ? `<b>${esc(p.n)}</b>` : esc(p.n)} ${pctF[i]}%</span>`).join('')}</div>`;
     }
   }
   const fcat = state.filtroCat;
   $('cats').classList.toggle('filtrando', !!fcat);
-  $('cats').innerHTML = list.length ? list.map(([name,v]) => `
+  const pctCats = pct100(list.map(([, v]) => v));
+  $('cats').innerHTML = list.length ? list.map(([name,v], ci) => `
     <button type="button" class="cat-filtro${fcat === name ? ' on' : ''}" data-cat-filtro="${esc(name)}" aria-pressed="${fcat === name}" aria-label="Mostrar só ${esc(name)}">
       <div style="display:flex;justify-content:space-between;gap:var(--space-3);font-size:14px;">
         <span>${esc(rotuloCat(name))}</span>
-        <span style="font-variant-numeric:tabular-nums;color:var(--muted);">${brl(v)} · ${Math.round(totalGastos ? v/totalGastos*100 : 0)}%</span>
+        <span style="font-variant-numeric:tabular-nums;color:var(--muted);">${brl(v)} · ${pctCats[ci]}%</span>
       </div>
       <div style="height:6px;background:var(--track);border-radius:999px;overflow:hidden;"><div style="height:100%;width:${max ? v/max*100 : 0}%;background:var(--accent);border-radius:999px;"></div></div>
     </button>`).join('') : '<span style="font-size:14px;color:var(--muted);">Sem gastos neste mês.</span>';
@@ -1944,6 +1946,17 @@ const mkey = (y, m) => { const d = new Date(y, m, 1); return `${d.getFullYear()}
 const mdiff = (a, b) => (Number(b.slice(0,4)) - Number(a.slice(0,4))) * 12 + (Number(b.slice(5,7)) - Number(a.slice(5,7)));
 const mlabel = k => `${MONTHS[Number(k.slice(5,7)) - 1]} ${k.slice(0,4)}`;
 const r2 = n => Math.round(n * 100) / 100;
+// valor zero não é "ganho": fica cinza e sem sinal; positivo verde com "+", negativo vermelho
+const sinalCls = v => r2(v) > 0 ? 'pos' : r2(v) < 0 ? 'neg' : '';
+const sinalTxt = v => r2(v) > 0 ? '+' : '';
+// porcentagens inteiras que somam exatamente 100 (arredonda para baixo e dá o que falta a quem tem a maior sobra)
+function pct100(vals){
+  const tot = vals.reduce((a, v) => a + Math.max(0, v), 0); if (!tot) return vals.map(() => 0);
+  const brutos = vals.map(v => Math.max(0, v) / tot * 100), base = brutos.map(Math.floor);
+  let falta = 100 - base.reduce((a, b) => a + b, 0);
+  brutos.map((b, i) => [b - base[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (falta > 0){ base[i]++; falta--; } });
+  return base;
+}
 const cents = n => Math.round(n * 100);
 const num = n => n.toFixed(2).replace('.', ',');
 const ddmm = d => `${pad(d.getDate())}/${pad(d.getMonth()+1)}`;
@@ -3305,9 +3318,20 @@ const isoDe = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
 const diasEntre = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
 const pct = n => (n * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
 const numBR = (n, c = 2) => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: c });
+// feriados nacionais (calendário da B3/Anbima): os bancos não contam esses dias no rendimento
+const feriadosCache = {};
+function feriadosAno(y){
+  if (feriadosCache[y]) return feriadosCache[y];
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+        h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
+        pascoa = new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, (h + l - 7 * m + 114) % 31 + 1, 12);
+  const rel = n => { const x = new Date(pascoa); x.setDate(x.getDate() + n); return isoDe(x); };
+  const fixos = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '12-25'].concat(y >= 2024 ? ['11-20'] : []);
+  return (feriadosCache[y] = new Set(fixos.map(md => `${y}-${md}`).concat([rel(-48), rel(-47), rel(-2), rel(60)])));   // carnaval, sexta santa, Corpus Christi
+}
 function diasUteis(a, b){
   let n = 0; const d = new Date(a + 'T12:00'), e = new Date(b + 'T12:00');
-  while (d < e){ const w = d.getDay(); if (w && w < 6) n++; d.setDate(d.getDate() + 1); }
+  while (d < e){ const w = d.getDay(); if (w && w < 6 && !feriadosAno(d.getFullYear()).has(isoDe(d))) n++; d.setDate(d.getDate() + 1); }
   return n;
 }
 Object.assign(state, { invs: [], invMovs: [], invOk: true, idx: { cdi: [], selic: [], ipca: [], selic_meta: [] }, idxDesde: null, idxEm: 0 });
@@ -3362,8 +3386,9 @@ function ipca12(){
   return a.slice(-12).reduce((f, x) => f * (1 + x.v / 100), 1) - 1;
 }
 function poupancaMensal(){
-  const s = ultimo('selic'); if (!s) return null;
-  const aa = anual(s.v);
+  // a regra olha a meta da Selic do Copom (acima de 8,5% ao ano: 0,5% ao mês); sem a meta, usa a Selic do dia
+  const meta = ultimo('selic_meta'), s = ultimo('selic'); if (!meta && !s) return null;
+  const aa = meta ? meta.v / 100 : anual(s.v);
   return aa > 0.085 ? 0.005 : Math.pow(1 + aa * 0.7, 1 / 12) - 1;   // regra da poupança (sem a TR, que é quase zero)
 }
 function fatorSerie(serie, de, ate, mult, extraAA){
@@ -3433,21 +3458,29 @@ function calcInv(inv){
     return { movs, aplicado: r2(aplicado), liquido: r2(valor), ganho: r2(valor - aplicado), ir: 0, mes: null, em };
   }
   const semTaxa = precisaTaxa(inv) && !state.idx[precisaTaxa(inv)].length;
-  let bruto = 0, aplicado = 0, pesoDias = 0, somaAp = 0;
+  // cada aplicação é um "lote" com a própria data: o IR (22,5% a 15%) e o IOF dependem de quanto tempo CADA uma ficou.
+  // Um resgate tira de todos os lotes na mesma proporção (parte do dinheiro aplicado e parte do que já rendeu).
+  const lotes = []; let aplicado = 0;
   movs.forEach(m => {
-    const v = Number(m.valor), s = m.tipo === 'aporte' ? 1 : -1;
-    bruto += s * v * fatorInv(inv, m.data, hoje); aplicado += s * v;
-    if (m.tipo === 'aporte'){ pesoDias += v * diasEntre(m.data, hoje); somaAp += v; }
+    const v = Number(m.valor);
+    if (m.tipo === 'aporte'){ lotes.push({ data: m.data, princ: v, cotas: v }); aplicado += v; return; }
+    if (m.tipo !== 'resgate') return;
+    const total = lotes.reduce((s, l) => s + l.cotas * fatorInv(inv, l.data, m.data), 0);
+    const q = total > 0 ? Math.min(1, v / total) : 0;
+    lotes.forEach(l => { aplicado -= l.princ * q; l.princ *= 1 - q; l.cotas *= 1 - q; });
   });
-  const dias = somaAp ? pesoDias / somaAp : 0, ganhoBruto = bruto - aplicado;
-  let ir = 0, iof = 0;
-  if (!inv.isento && ganhoBruto > 0){
-    if (dias < 30) iof = ganhoBruto * (IOF_TAB[Math.max(0, Math.floor(dias) - 1)] || 0) / 100;
-    ir = (ganhoBruto - iof) * IR_ALIQ(dias);
-  }
-  const liquido = bruto - ir - iof;
   const tm = taxaMesAtual(inv);
-  const mes = tm === null ? null : bruto * tm * (inv.isento ? 1 : 1 - IR_ALIQ(dias + 15));
+  let bruto = 0, ir = 0, iof = 0, mes = tm === null ? null : 0, pesoDias = 0, somaP = 0;
+  lotes.forEach(l => {
+    const valor = l.cotas * fatorInv(inv, l.data, hoje), ganho = valor - l.princ, dias = Math.max(0, diasEntre(l.data, hoje));
+    bruto += valor; pesoDias += l.princ * dias; somaP += l.princ;
+    if (!inv.isento && ganho > 0){
+      const io = dias < 30 ? ganho * (IOF_TAB[Math.max(0, dias - 1)] || 0) / 100 : 0;
+      iof += io; ir += (ganho - io) * IR_ALIQ(dias);
+    }
+    if (mes !== null) mes += valor * tm * (inv.isento ? 1 : 1 - IR_ALIQ(dias + 15));
+  });
+  const liquido = bruto - ir - iof, dias = somaP ? pesoDias / somaP : 0;
   return { movs, aplicado: r2(aplicado), bruto: r2(bruto), liquido: r2(liquido), ganho: r2(liquido - aplicado), ir: r2(ir + iof), mes: mes === null ? null : r2(mes), dias, semTaxa };
 }
 function rendeTxt(inv){
@@ -3487,7 +3520,7 @@ function renderInvest(){
   $('ivAplicado').textContent = brl(aplicado);
   $('ivAplicadoNote').textContent = lista.length ? plural(lista.length, 'investimento') : 'Nenhum ainda';
   $('ivHoje').textContent = brl(hoje);
-  $('ivHojeNote').innerHTML = lista.length ? `${ganho >= 0 ? 'Rendeu' : 'Variação de'} <b class="${ganho >= 0 ? 'pos' : 'neg'}">${ganho >= 0 ? '+' : ''}${brl(ganho)}</b> já sem IR` : '';
+  $('ivHojeNote').innerHTML = lista.length ? `${ganho >= 0 ? 'Rendeu' : 'Variação de'} <b class="${sinalCls(ganho)}">${sinalTxt(ganho)}${brl(ganho)}</b> já sem IR` : '';
   $('ivMes').textContent = (mes ? '+ ' : '') + brl(mes);
   $('ivMes').classList.toggle('zero', !mes); $('ivHoje').classList.toggle('zero', !hoje); $('ivAplicado').classList.toggle('zero', !lista.length);
   $('ivMesNote').textContent = lista.some(x => x.c.mes === null) && lista.length ? 'Renda fixa, já sem IR · ações e "outros" não entram' : 'Estimativa, já sem IR';
@@ -3504,7 +3537,7 @@ function renderInvest(){
       <div style="min-width:0;"><div style="font-weight:600;" class="ellip">${esc(inv.nome)}</div><div class="by" style="margin:0;">${esc(sub)}</div></div>
       <div class="inv-side">
         <b>${brl(c.liquido)}</b>
-        <span class="${g >= 0 ? 'pos' : 'neg'}" style="font-size:13px;">${g >= 0 ? '+' : ''}${brl(g)} (${g >= 0 ? '+' : ''}${pct(gp)})</span>
+        <span class="${sinalCls(g)}" style="font-size:13px;">${sinalTxt(g)}${brl(g)} (${sinalTxt(g)}${pct(gp)})</span>
         ${c.mes ? `<span class="by" style="margin:0;">este mês ≈ +${brl(c.mes)}</span>`
           : c.semTaxa ? '<span class="by" style="margin:0;">aguardando taxas</span>'
           : inv.indexador === 'cotacao' && c.semCotacao ? '<span class="by" style="margin:0;">informe a cotação</span>' : ''}
@@ -3515,9 +3548,10 @@ function renderInvest(){
   lista.forEach(({ inv, c }) => { const k = (TIPOS_INV[inv.tipo] || TIPOS_INV.outro).nome; porTipo[k] = (porTipo[k] || 0) + c.liquido; });
   const tops = Object.entries(porTipo).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   const max = tops.length ? tops[0][1] : 0;
-  $('invDist').innerHTML = tops.length ? tops.map(([n, v]) => `
+  const pcts = pct100(tops.map(([, v]) => v));
+  $('invDist').innerHTML = tops.length ? tops.map(([n, v], i) => `
     <div style="display:flex;flex-direction:column;gap:5px;">
-      <div style="display:flex;justify-content:space-between;gap:var(--space-3);font-size:14px;"><span>${esc(n)}</span><span style="font-variant-numeric:tabular-nums;color:var(--muted);">${brl(v)} · ${Math.round(hoje ? v / hoje * 100 : 0)}%</span></div>
+      <div style="display:flex;justify-content:space-between;gap:var(--space-3);font-size:14px;"><span>${esc(n)}</span><span style="font-variant-numeric:tabular-nums;color:var(--muted);">${brl(v)} · ${pcts[i]}%</span></div>
       <div style="height:6px;background:var(--track);border-radius:999px;overflow:hidden;"><div style="height:100%;width:${max ? v / max * 100 : 0}%;background:var(--accent);border-radius:999px;"></div></div>
     </div>`).join('') : '<span style="font-size:14px;color:var(--muted);">Nada investido ainda.</span>';
 }
@@ -3582,7 +3616,7 @@ function openInv(id){
       ${c.bruto !== undefined ? `<div class="kv"><span>Valor bruto hoje</span><b>${brl(c.bruto)}</b></div>
       <div class="kv"><span>Imposto estimado</span><b>${inv.isento ? 'isento' : '− ' + brl(c.ir)}</b></div>` : ''}
       <div class="kv"><span>${c.bruto !== undefined ? 'Valor líquido hoje' : 'Valor hoje'}</span><b>${brl(c.liquido)}</b></div>
-      <div class="kv"><span>Resultado</span><b class="${g >= 0 ? 'pos' : 'neg'}">${g >= 0 ? '+' : ''}${brl(g)}</b></div>
+      <div class="kv"><span>Resultado</span><b class="${sinalCls(g)}">${sinalTxt(g)}${brl(g)}</b></div>
       ${c.mes ? `<div class="kv"><span>Deve render este mês</span><b class="pos">≈ +${brl(c.mes)}</b></div>` : ''}
       <div class="kv"><span>Rentabilidade</span><b>${esc(rendeTxt(inv))}</b></div>
       ${inv.vencimento ? `<div class="kv"><span>Vencimento</span><b>${inv.vencimento.split('-').reverse().join('/')}</b></div>` : ''}
@@ -6161,13 +6195,15 @@ $('dlg2Body').addEventListener('click', e => {
    fatura escolhida (as parcelas que faltam caem nas próximas; as anteriores não são criadas). */
 const fi = { kid: '', mk: '', itens: [], lendo: false, aviso: '', salvando: false, ajuda: false };
 // "MAGAZINE LUIZA PARC 03/10", "Amazon - Parcela 2/6", "ZARA 3 DE 4", "LOJA X 03/10", "LOJA (2/10)", "PARC.02/10", "2/10 LOJA"
-function fiParcela(desc){
-  const t = String(desc || '');
+// "iso": data da compra; um "05/11" solto que é o dia/mês da própria compra é data, não parcela
+function fiParcela(desc, iso){
+  const t = String(desc || ''), dm = iso ? [Number(iso.slice(8, 10)), Number(iso.slice(5, 7))] : null;
   const res = [/\s*[-–]?\s*\(?\s*parc(?:ela)?s?\.?\s*(\d{1,2})\s*(?:\/|de|-)\s*(\d{1,2})\s*\)?/i, /\s*\(\s*(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})\s*\)/i,
     /\s+(\d{1,2})\s+de\s+(\d{1,2})\b/i, /(?:^|\s+)(\d{1,2})\/(\d{1,2})(?=\s|$)/];
   for (const re of res){
     const m = t.match(re);
     if (m){ const a = Number(m[1]), b = Number(m[2]);
+      if (re === res[3] && dm && a === dm[0] && b === dm[1]) continue;
       if (b >= 2 && b <= 24 && a >= 1 && a <= b) return { parcela: a, parcelas: b, desc: t.replace(m[0], '').replace(/\s*[-–]\s*$/, '').trim() }; }
   }
   return { parcela: 1, parcelas: 1, desc: t.trim() };
@@ -6245,8 +6281,8 @@ async function fiArquivoTexto(file){
     const pos = itens.filter(i => i.valor > 0).length, sinal = pos >= itens.length - pos ? 1 : -1;
     const dic = await carregarDic(), cats = catsCtl(), E = PE();
     fiMontar(itens.slice(0, 300).map(i => {
-      let p = fiParcela(i.desc);
-      if (p.parcelas === 1 && i.parcTxt){ const q = fiParcela(' ' + i.parcTxt); if (q.parcelas > 1) p = { ...q, desc: p.desc }; }
+      let p = fiParcela(i.desc, i.data);
+      if (p.parcelas === 1 && i.parcTxt){ const q = fiParcela(' ' + i.parcTxt, i.data); if (q.parcelas > 1) p = { ...q, desc: p.desc }; }
       const desc = descBonita(p.desc), valor = Math.abs(i.valor);
       const tipo = Math.sign(i.valor) === sinal ? 'compra' : (/pagamento|pgto|pagto|pag fat/i.test(i.desc) ? 'pagamento' : 'estorno');
       return { tipo, desc, valor, data: i.data, cat: E.categorizar(desc, 'exp', cats, dic), parcela: p.parcela, parcelas: p.parcelas };
