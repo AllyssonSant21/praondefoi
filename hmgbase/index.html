@@ -2045,6 +2045,35 @@ html[data-tema="escuro"] #viewApp .blueprint,html[data-tema="escuro"] #viewApp .
   #viewAuth.cv .cv-fim{max-width:none !important;padding-left:88px !important;padding-right:88px !important}
 }
 
+/* 5) topo da capa ocupando a tela (v172): mesma margem das seções, lista no pé do texto, login maior */
+@media (min-width:1181px){
+  #viewAuth.cv .cv-marca{max-width:none !important;padding:26px clamp(32px,6vw,88px) 0 !important}
+  #viewAuth.cv .cv-hero{max-width:none !important;padding:12px clamp(32px,6vw,88px) 48px !important;min-height:min(calc(100svh - 90px),900px);
+    grid-template-columns:minmax(0,1fr) clamp(250px,19vw,340px) clamp(380px,29vw,500px) !important;gap:clamp(20px,2.5vw,48px) !important;align-items:center !important}
+  #viewAuth.cv .cv-h1{font-size:clamp(58px,4.3vw,92px) !important}
+  #viewAuth.cv .cv-desc{font-size:clamp(46px,3.3vw,70px) !important}
+  #viewAuth.cv .cv-lista{margin-top:clamp(48px,14vh,180px) !important}
+  #viewAuth.cv .cv-cena{zoom:.86}
+  #viewAuth.cv .cp-login{align-self:center;margin-top:0 !important;max-width:none !important;width:100% !important}
+}
+@media (min-width:1700px){ #viewAuth.cv .cv-cena{zoom:1.08} }
+@media (min-width:821px){
+  #viewAuth.cv .cp-login .auth-card{padding:clamp(28px,2.6vw,40px) !important;gap:20px}
+  #viewAuth.cv .cp-login .seg button{min-height:48px;font-size:16px}
+  #viewAuth.cv .cp-login .input{min-height:54px;font-size:16px}
+  #viewAuth.cv .cp-login label{font-size:14.5px}
+  #viewAuth.cv .cp-login #authSubmit{min-height:56px;font-size:16.5px}
+}
+@media (min-width:821px) and (max-width:1180px){
+  #viewAuth.cv .cv-hero{grid-template-columns:minmax(0,1fr) clamp(360px,42vw,460px) !important}
+  #viewAuth.cv .cp-login{max-width:none !important;width:100% !important}
+}
+@media (max-width:820px){
+  #viewAuth.cv .cp-login .auth-card{padding:22px 18px !important}
+  #viewAuth.cv .cp-login .input{min-height:52px}
+  #viewAuth.cv .cp-login #authSubmit{min-height:54px}
+}
+
 /* 3) rodapé centralizado: a marca grande e os links no mesmo eixo */
 #viewAuth.cv .cv-fim{text-align:center !important}
 #viewAuth.cv .cv-foot{text-align:center !important}
