@@ -2111,6 +2111,42 @@ html[data-tema="escuro"] #viewAuth.cv .cv-mc{color:#fff;opacity:.06}
   @media (max-width:900px), (pointer:coarse){
     input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px !important}
   }
+
+/* ===== Investimentos: janela no celular e simulador "Quanto vou ter" (v172) ===== */
+.iv-mov{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--divider)}
+.iv-mov .t{flex:1;min-width:0;font-size:14.5px;line-height:1.4}
+.iv-mov .t b{white-space:nowrap}
+.iv-mov .t small{display:block;color:var(--muted);font-size:13px}
+.iv-mov .btn{flex:none;white-space:nowrap}
+.iv-bts{display:flex !important;flex-wrap:wrap;gap:8px}
+.iv-bts .btn{flex:1 1 90px;min-height:46px;white-space:nowrap;margin:0;padding:0 10px}
+.inv-sim{padding:var(--space-6);display:flex;flex-direction:column;gap:14px;min-width:0}
+.inv-sim h2{margin:0}
+.sim-lbl{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:0 0 6px}
+.sim-chips{display:flex;flex-wrap:wrap;gap:8px}
+.sim-chips button{height:38px;padding:0 14px;border:1px solid var(--divider);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.sim-chips button[aria-pressed="true"]{background:#0e1525;color:#fff;border-color:#0e1525}
+html[data-tema="escuro"] .sim-chips button[aria-pressed="true"]{background:#fed13d;color:#0e1525;border-color:#fed13d}
+.sim-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.sim-res{border-top:1px solid var(--divider);padding-top:14px}
+.sim-res .q{font-size:13.5px;color:var(--muted)}
+.sim-res .v{font-size:30px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:2px 0}
+.sim-res .d{font-size:14px;color:var(--muted)} .sim-res .d b{color:var(--text)} .sim-res .d .g{color:#a87400;font-weight:700}
+html[data-tema="escuro"] .sim-res .d .g{color:#fed13d}
+.sim-barras{display:flex;align-items:flex-end;gap:3px;height:110px;margin-top:14px}
+.sim-barras div{flex:1;display:flex;flex-direction:column-reverse;border-radius:3px 3px 0 0;overflow:hidden;min-width:2px}
+.sim-barras i{display:block}
+.sim-eixo{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:4px}
+.sim-leg{display:flex;gap:14px;font-size:12.5px;color:var(--muted);margin-top:8px}
+.sim-leg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.sim-tab{width:100%;border-collapse:collapse;font-size:14px;margin-top:12px;font-variant-numeric:tabular-nums}
+.sim-tab th{font-size:12px;color:var(--muted);font-weight:500;text-align:right;padding:6px 0;border-bottom:1px solid var(--divider)}
+.sim-tab td{text-align:right;padding:8px 0;border-bottom:1px solid var(--divider)}
+.sim-tab :is(th,td):first-child{text-align:left}
+.sim-tab td.g{color:#a87400;font-weight:600} html[data-tema="escuro"] .sim-tab td.g{color:#fed13d}
+.sim-ver{all:unset;cursor:pointer;display:block;text-align:center;font-size:14px;font-weight:600;padding:10px 0 0;margin:0 auto}
+.sim-nota{font-size:12.5px;color:var(--muted);line-height:1.5;margin:0}
+.sim-ap{--a:#a3a9b6} html[data-tema="escuro"] .sim-ap{--a:#5e687c}
 </style>
 </head>
 <body>
@@ -2717,6 +2753,7 @@ html[data-tema="escuro"] #viewAuth.cv .cv-mc{color:#fff;opacity:.06}
       <div id="invDist" style="display:flex;flex-direction:column;gap:var(--space-4);"></div>
     </div>
   </section>
+  <section class="blueprint inv-sim" id="invSim" hidden></section>
   <p class="hint" style="margin:0;font-size:12px;color:var(--muted);">Valores estimados com as taxas do Banco Central e a tabela do Imposto de Renda; podem diferir alguns centavos do extrato do seu banco. Não é recomendação de investimento.</p>
 </div>
 </div>
@@ -2912,6 +2949,6 @@ html[data-tema="escuro"] #viewAuth.cv .cv-mc{color:#fff;opacity:.06}
 <div class="hmg-tag">Versão de teste (HMG)</div>
 
 <script src="entender.js?v=5"></script>
-<script src="app.js?v=171"></script>
+<script src="app.js?v=172"></script>
 </body>
 </html>
