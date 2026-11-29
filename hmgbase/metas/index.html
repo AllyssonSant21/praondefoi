@@ -2145,6 +2145,13 @@ html[data-tema="escuro"] .sim-res .d .g{color:#fed13d}
 .sim-tab :is(th,td):first-child{text-align:left}
 .sim-tab td.g{color:#a87400;font-weight:600} html[data-tema="escuro"] .sim-tab td.g{color:#fed13d}
 .sim-ver{all:unset;cursor:pointer;display:block;text-align:center;font-size:14px;font-weight:600;padding:10px 0 0;margin:0 auto}
+/* iPhone: o campo de mês tem largura própria e empurrava a tela para o lado; e a página só rola para cima e para baixo */
+.sim-campos > div,.inv-sim,#simInvBox{min-width:0;max-width:100%}
+.inv-sim input[type="month"],#simInvBox input[type="month"]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;text-align:left}
+.inv-sim input[type="month"]::-webkit-date-and-time-value,#simInvBox input[type="month"]::-webkit-date-and-time-value{text-align:left}
+.sim-tab{table-layout:fixed}
+html,body{overscroll-behavior-x:none}
+#viewApp,#tabInvest,#dlg2Body{max-width:100%;overflow-x:clip}
 .sim-nota{font-size:12.5px;color:var(--muted);line-height:1.5;margin:0}
 .sim-ap{--a:#a3a9b6} html[data-tema="escuro"] .sim-ap{--a:#5e687c}
 </style>
