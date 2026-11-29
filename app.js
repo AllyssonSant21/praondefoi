@@ -3554,8 +3554,125 @@ function renderInvest(){
       <div style="display:flex;justify-content:space-between;gap:var(--space-3);font-size:14px;"><span>${esc(n)}</span><span style="font-variant-numeric:tabular-nums;color:var(--muted);">${brl(v)} · ${pcts[i]}%</span></div>
       <div style="height:6px;background:var(--track);border-radius:999px;overflow:hidden;"><div style="height:100%;width:${max ? v / max * 100 : 0}%;background:var(--accent);border-radius:999px;"></div></div>
     </div>`).join('') : '<span style="font-size:14px;color:var(--muted);">Nada investido ainda.</span>';
+  renderSimAba();
 }
 
+
+/* ---------- simulador "Quanto vou ter" (aba e dentro de cada investimento) ---------- */
+// taxa ao ano de hoje de cada investimento (renda fixa); ações e "outros" não têm (ficam parados na simulação)
+function taxaAnualInv(inv){
+  const t = Number(inv.taxa || 0);
+  switch (inv.indexador){
+    case 'cdi':      { const u = ultimo('cdi'); return u ? Math.pow(1 + u.v / 100 * t / 100, 252) - 1 : null; }
+    case 'selic':    { const u = ultimo('selic'); return u ? Math.pow(1 + u.v / 100, 252) * (1 + t / 100) - 1 : null; }
+    case 'pre':      return t / 100;
+    case 'ipca':     { const i = ipca12(); return i === null ? null : (1 + i) * (1 + t / 100) - 1; }
+    case 'poupanca': { const r = poupancaMensal(); return r === null ? null : Math.pow(1 + r, 12) - 1; }
+  }
+  return null;
+}
+// juros compostos mês a mês: o rendimento entra no saldo e passa a render também; o que se aplica por mês entra no fim do mês
+function simular(saldo, aa, aporte, meses){
+  const r = Math.pow(1 + aa, 1 / 12) - 1, out = []; let extra = 0;
+  for (let k = 1; k <= meses; k++){ const rend = r2(saldo * r); saldo = r2(saldo + rend + aporte); extra += aporte; out.push({ k, rend, saldo, extra }); }
+  return out;
+}
+const SIM_PRAZOS = [[6, '6 meses'], [12, '1 ano'], [24, '2 anos'], [60, '5 anos']];
+const simMesIso = k => { const h = new Date(); return mkey(h.getFullYear(), h.getMonth() + k).slice(0, 7); };
+const simMesTxt = k => { const h = new Date(), d = new Date(h.getFullYear(), h.getMonth() + k, 1); return `${MES_CURTO[d.getMonth()].toLowerCase()}/${String(d.getFullYear()).slice(2)}`; };
+const simMesLongo = k => { const h = new Date(), d = new Date(h.getFullYear(), h.getMonth() + k, 1); return `${MONTHS[d.getMonth()].toLowerCase()} de ${d.getFullYear()}`; };
+function simMesesDe(valor){   // "2027-11" → meses a partir de agora (1 a 360)
+  if (!/^\d{4}-\d{2}$/.test(valor || '')) return null;
+  const h = new Date(), k = (Number(valor.slice(0, 4)) - h.getFullYear()) * 12 + Number(valor.slice(5, 7)) - 1 - h.getMonth();
+  return k >= 1 && k <= 360 ? k : null;
+}
+// resultado: valor no mês escolhido, divisão, barras e tabela
+function simResultado(o){
+  const lin = simular(o.saldo, o.aa, o.aporte, o.meses), fim = lin[lin.length - 1];
+  const aplicado = r2(o.base + fim.extra), total = r2(fim.saldo + (o.parado || 0)), rendeu = r2(total - aplicado - (o.parado || 0));
+  const passo = Math.max(1, Math.ceil(lin.length / 60)), barras = lin.filter((l, i) => (i + 1) % passo === 0 || i === lin.length - 1);
+  const max = fim.saldo || 1;
+  const linhas = o.tudo || lin.length <= 6 ? lin : [lin[0], lin[1], lin[2], null, fim];
+  return `<div class="sim-res">
+      <div class="q">Em ${simMesLongo(o.meses)} ${o.quem || 'você terá'}</div>
+      <div class="v">${brl(total)}</div>
+      <div class="d"><b>${brl(aplicado + (o.parado || 0))}</b> ${o.aporte ? 'aplicados' : 'de hoje'} + <span class="g">${brl(rendeu)}</span> de rendimento${o.liquido != null ? ` · se resgatar, ≈ <b>${brl(o.liquido)}</b> já sem IR` : ''}</div>
+      <div class="sim-barras sim-ap" aria-hidden="true">${barras.map(l => `<div style="height:${(l.saldo / max * 100).toFixed(1)}%"><i style="height:${Math.min(100, (o.base + l.extra) / l.saldo * 100).toFixed(1)}%;background:var(--a)"></i><i style="flex:1;background:#E2B11C"></i></div>`).join('')}</div>
+      <div class="sim-eixo"><span>${simMesTxt(1)}</span><span>${simMesTxt(Math.ceil(o.meses / 2))}</span><span>${simMesTxt(o.meses)}</span></div>
+      <div class="sim-leg sim-ap"><span><i style="background:var(--a)"></i>o que você ${o.aporte ? 'aplicou' : 'tem hoje'}</span><span><i style="background:#E2B11C"></i>o que rendeu</span></div>
+      <table class="sim-tab"><thead><tr><th>Mês</th><th>Rende no mês</th><th>Saldo</th></tr></thead><tbody>${linhas.map(l => l
+        ? `<tr><td>${simMesTxt(l.k)}</td><td class="g">+${brl(l.rend)}</td><td>${brl(r2(l.saldo + (o.parado || 0)))}</td></tr>`
+        : '<tr><td colspan="3" style="text-align:center;color:var(--muted)">…</td></tr>').join('')}</tbody></table>
+      ${lin.length > 6 ? `<button type="button" class="sim-ver" data-sim="tudo">${o.tudo ? 'Ver menos' : 'Ver todos os meses'}</button>` : ''}
+    </div>`;
+}
+function simControles(o){
+  const chipsAp = [500, 1000, 2000, 0].map(v => `<button type="button" data-sim-ap="${v}" aria-pressed="${o.aporte === v}">${v ? numBR(v) : 'Nada'}</button>`).join('');
+  const chipsPz = SIM_PRAZOS.map(([k, t]) => `<button type="button" data-sim-pz="${k}" aria-pressed="${o.meses === k}">${t}</button>`).join('');
+  return `<div class="sim-campos">
+      <div><label class="sim-lbl" for="${o.id}Ap">Aplicar por mês</label><input class="input" id="${o.id}Ap" data-sim="ap" inputmode="numeric" data-dinheiro placeholder="0,00" value="${o.aporte ? fmtDinheiro(Math.round(o.aporte * 100)) : ''}">
+        <div class="sim-chips" style="margin-top:8px">${chipsAp}</div></div>
+      <div><label class="sim-lbl" for="${o.id}Mes">Até quando</label><input class="input" id="${o.id}Mes" data-sim="mes" type="month" min="${simMesIso(1)}" max="${simMesIso(360)}" value="${simMesIso(o.meses)}">
+        <div class="sim-chips" style="margin-top:8px">${chipsPz}</div></div>
+    </div>`;
+}
+// estado de cada simulador: 'aba' e um por investimento
+const simEst = {};
+const simDe = chave => simEst[chave] || (simEst[chave] = { aporte: chave === 'aba' ? 1000 : 0, meses: 12, tudo: false });
+function simCalcAba(){
+  const lista = (state.invs || []).map(inv => ({ inv, c: calcInv(inv), aa: taxaAnualInv(inv) }));
+  let saldo = 0, peso = 0, parado = 0;
+  lista.forEach(({ c, aa }) => { const v = c.bruto !== undefined ? c.bruto : c.liquido; if (aa === null) parado += v; else { saldo += v; peso += v * aa; } });
+  const cdi = ultimo('cdi'), aaCdi = cdi ? Math.pow(1 + cdi.v / 100, 252) - 1 : null;
+  const aa = saldo > 0 ? peso / saldo : aaCdi;
+  return { lista, saldo: r2(saldo), parado: r2(parado), aa, semFixa: !(saldo > 0) };
+}
+function renderSimAba(){
+  const box = $('invSim'); if (!box) return;
+  const b = simCalcAba();
+  if (!state.invOk || !b.lista.length || b.aa === null){ box.hidden = true; return; }
+  const e = simDe('aba');
+  box.hidden = false;
+  box.innerHTML = `<h2 style="font-size:22px;text-transform:uppercase;">Quanto vou ter</h2>
+    <p class="sim-nota" style="font-size:14px;">Escolha quanto vai aplicar por mês e até quando. O rendimento de cada mês entra no saldo e passa a render também.</p>
+    ${simControles({ id: 'simAba', aporte: e.aporte, meses: e.meses })}
+    ${simResultado({ saldo: b.saldo, base: b.saldo, parado: b.parado, aa: b.aa, aporte: e.aporte, meses: e.meses, tudo: e.tudo })}
+    <p class="sim-nota">Estimativa com as taxas de hoje (${b.semFixa ? 'o dinheiro novo rendendo 100% do CDI' : `em média <b>${pct(b.aa)}</b> ao ano na sua carteira`}), antes do imposto de renda (15% a 22,5%, descontado no resgate).${b.parado ? ' Ações e "outros" entram parados, sem rendimento.' : ''} Não é recomendação de investimento.</p>`;
+  if (valoresOcultos) mascararValores();
+}
+function simInvSecao(inv, c){
+  const aa = taxaAnualInv(inv); if (aa === null || !(c.bruto > 0)) return '';
+  return `<div class="dlg-sec" id="simInvBox">${simInvHtml(inv, c, aa)}</div>`;
+}
+function simInvHtml(inv, c, aa){
+  const e = simDe(inv.id);
+  // IR no resgate: pelo tempo médio das aplicações até o mês escolhido (o dinheiro novo entra com menos tempo)
+  const lin = simular(c.bruto, aa, e.aporte, e.meses), fim = lin[lin.length - 1];
+  const ganho = fim.saldo - c.aplicado - fim.extra, dias = (c.dias || 0) + e.meses * 30.4;
+  const liquido = inv.isento || ganho <= 0 ? fim.saldo : r2(fim.saldo - ganho * IR_ALIQ(dias));
+  return `<h3>Quanto vai estar</h3>
+    ${simControles({ id: 'simInv', aporte: e.aporte, meses: e.meses })}
+    ${simResultado({ saldo: c.bruto, base: c.bruto, aa, aporte: e.aporte, meses: e.meses, tudo: e.tudo, quem: 'vai estar', liquido })}
+    <p class="sim-nota">Com ${esc(rendeTxt(inv))} e as taxas de hoje (≈ ${pct(aa)} ao ano). Valor bruto; o "já sem IR" usa a tabela do imposto pelo tempo aplicado.</p>`;
+}
+// cliques e campos dos dois simuladores
+function simEvento(e, chave, redesenhar){
+  const t = e.target, st = simDe(chave);
+  const ap = t.closest('[data-sim-ap]'), pz = t.closest('[data-sim-pz]');
+  if (ap){ st.aporte = Number(ap.dataset.simAp); return redesenhar(); }
+  if (pz){ st.meses = Number(pz.dataset.simPz); return redesenhar(); }
+  if (t.closest('[data-sim="tudo"]')){ st.tudo = !st.tudo; return redesenhar(); }
+  if (e.type === 'change' && t.dataset.sim === 'ap'){ const v = parseAmount(t.value || '0'); st.aporte = v > 0 && v < 10000000 ? r2(v) : 0; return redesenhar(); }
+  if (e.type === 'change' && t.dataset.sim === 'mes'){ const k = simMesesDe(t.value); if (k) st.meses = k; else toast('Escolha um mês entre o próximo e daqui a 30 anos.'); return redesenhar(); }
+}
+['click', 'change'].forEach(tp => {
+  $('invSim').addEventListener(tp, e => simEvento(e, 'aba', renderSimAba));
+  $('dlg2Body').addEventListener(tp, e => {
+    if (dlg2.tipo !== 'invDet' || !e.target.closest('#simInvBox')) return;
+    const inv = findInv(dlg2.id); if (!inv) return;
+    simEvento(e, inv.id, () => { const c = calcInv(inv), box = $('simInvBox'); if (box){ box.innerHTML = simInvHtml(inv, c, taxaAnualInv(inv)); if (valoresOcultos) mascararValores(); } });
+  });
+});
 $('invNovo').onclick = () => openInvForm(null);
 $('invList').addEventListener('click', e => { const r = e.target.closest('[data-inv]'); if (r) openInv(r.dataset.inv); });
 const findInv = id => state.invs.find(x => x.id === id);
@@ -3614,7 +3731,7 @@ function openInv(id){
     <div class="dlg-sec">
       <div class="kv"><span>Aplicado</span><b>${brl(c.aplicado)}</b></div>
       ${c.bruto !== undefined ? `<div class="kv"><span>Valor bruto hoje</span><b>${brl(c.bruto)}</b></div>
-      <div class="kv"><span>Imposto estimado</span><b>${inv.isento ? 'isento' : '− ' + brl(c.ir)}</b></div>` : ''}
+      <div class="kv"><span>Imposto estimado</span><b>${inv.isento ? 'isento' : c.ir > 0 ? '− ' + brl(c.ir) : brl(0)}</b></div>` : ''}
       <div class="kv"><span>${c.bruto !== undefined ? 'Valor líquido hoje' : 'Valor hoje'}</span><b>${brl(c.liquido)}</b></div>
       <div class="kv"><span>Resultado</span><b class="${sinalCls(g)}">${sinalTxt(g)}${brl(g)}</b></div>
       ${c.mes ? `<div class="kv"><span>Deve render este mês</span><b class="pos">≈ +${brl(c.mes)}</b></div>` : ''}
@@ -3629,11 +3746,12 @@ function openInv(id){
       ${c.movs.length ? c.movs.slice().reverse().map(x => {
         const d = x.data.split('-');
         const lbl = x.tipo === 'aporte' ? (inv.indexador === 'cotacao' ? 'Compra' : 'Aplicação') : x.tipo === 'resgate' ? (inv.indexador === 'cotacao' ? 'Venda' : 'Resgate') : 'Valor atualizado';
-        return `<div class="person"><span>${d[2]}/${d[1]}/${d[0].slice(2)} · ${lbl}${x.quantidade ? ` · ${numBR(x.quantidade, 6)} un.` : ''}${isShared() ? ` · ${esc(quem(x.user_id))}` : ''} · <b>${brl(Number(x.valor))}</b></span>
+        return `<div class="iv-mov"><span class="t">${lbl} · <b>${brl(Number(x.valor))}</b><small>${d[2]}/${d[1]}/${d[0].slice(2)}${x.quantidade ? ` · ${numBR(x.quantidade, 6)} un.` : ''}${isShared() ? ` · ${esc(quem(x.user_id))}` : ''}</small></span>
           ${x.user_id === myId() ? `<button class="btn btn-secondary btn-sm" type="button" data-act="ivDesfazer" data-id="${esc(x.id)}">Desfazer</button>` : ''}</div>`;
       }).join('') : '<p class="hint">Nenhuma movimentação.</p>'}
     </div>
-    <div class="row" style="flex-wrap:wrap;">
+    ${simInvSecao(inv, c)}
+    <div class="iv-bts">
       <button class="btn btn-primary" type="button" data-act="ivAporte">${inv.indexador === 'cotacao' ? 'Comprar mais' : 'Aplicar mais'}</button>
       <button class="btn btn-secondary" type="button" data-act="ivResgate">${inv.indexador === 'cotacao' ? 'Vender' : 'Resgatar'}</button>
       ${inv.indexador === 'manual' ? '<button class="btn btn-secondary" type="button" data-act="ivSaldo">Atualizar valor</button>' : ''}
@@ -5251,7 +5369,7 @@ const valoresOriginais = new Map();
 let valoresOcultos = false;
 try { valoresOcultos = localStorage.getItem('pof-ocultar') === '1'; } catch(e){}
 // resumos e listas (lançamentos, categorias, contas, metas, investimentos); os campos de digitar ficam de fora
-const areasValores = () => document.querySelectorAll('#inicio, #inicio2, #inCar, #btnImpTxt, #viewApp .stats, #viewApp #budget, #rows, #cats, #dlg2Body .graf-det, #billList, #metasGrid, #invList, #invDist, #kcFaturas, #kcCompras, #kcCats, #kcTodas, #kcTodasResumo');
+const areasValores = () => document.querySelectorAll('#invSim, #simInvBox, #inicio, #inicio2, #inCar, #btnImpTxt, #viewApp .stats, #viewApp #budget, #rows, #cats, #dlg2Body .graf-det, #billList, #metasGrid, #invList, #invDist, #kcFaturas, #kcCompras, #kcCats, #kcTodas, #kcTodasResumo');
 function mascararValores(){
   areasValores().forEach(raiz => {
     const w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT); let n;
