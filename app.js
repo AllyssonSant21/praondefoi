@@ -1527,7 +1527,18 @@ $('impCard').addEventListener('click', e => { if (e.target.closest('#impComoBtn'
 
 /* ======================= FILTRO ENTRADAS / SAÍDAS ======================= */
 state.filtro = null;
-function toggleFiltro(f){ state.filtro = state.filtro === f ? null : f; state.filtroCat = null; render(); }
+function toggleFiltro(f){
+  state.filtro = state.filtro === f ? null : f; state.filtroCat = null; render();
+  // no celular a lista fica bem abaixo dos números: ao filtrar, desce até ela para a pessoa ver o resultado
+  if (state.filtro && matchMedia('(max-width:899px)').matches){
+    const lista = $('rows') && $('rows').closest('.lanc-lista');
+    if (lista){
+      const topo = (document.querySelector('.topbar') || {}).offsetHeight || 0;
+      const y = lista.getBoundingClientRect().top + scrollY - topo - 8;
+      scrollTo({ top: y, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+  }
+}
 document.querySelectorAll('.stat-filtro').forEach(el => {
   el.addEventListener('click', () => toggleFiltro(el.dataset.filtro));
   el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggleFiltro(el.dataset.filtro); } });
