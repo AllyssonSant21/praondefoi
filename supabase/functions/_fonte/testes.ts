@@ -1,6 +1,6 @@
 // Testes do entendimento do bot. Rodar: node --experimental-strip-types _fonte/testes.ts
 // Toda frase que já funcionou entra aqui, para nenhuma mudança quebrar o que dava certo.
-import { entender, completarPendente, acharConta, momentoDaMensagem, hojeEm, validarItensIA } from './nucleo.ts';
+import { entender, completarPendente, acharConta, momentoDaMensagem, hojeEm, validarItensIA, marcarRepetidos } from './nucleo.ts';
 
 const H = '2026-11-10';   // terça
 const cats = [{ nome: 'Pet', tipo: 'exp' }];
@@ -136,6 +136,11 @@ extras.push(
   [vi({ itens: [{ tipo: 'saida', descricao: 'Documento de teste', valor: 30, data: H, categoria: 'Saúde', confianca: 'alta' }] }), 'exp|Farmácia|30|2026-11-10|Saúde'],
   [vi({ itens: [{ tipo: 'saida', descricao: 'Supermercado Cidade Nova', valor: 30, data: H, categoria: 'Mercado', confianca: 'alta' }] }), 'exp|Supermercado Cidade Nova|30|2026-11-10|Mercado'],
   [vi({ itens: [{ tipo: 'saida', descricao: 'Drogaria São Paulo', valor: 30, data: H, categoria: 'Saúde', confianca: 'alta' }] }), 'exp|Drogaria São Paulo|30|2026-11-10|Saúde'],
+  // a mesma foto mandada de novo: o que já está lançado não entra direto (30/11)
+  [marcarRepetidos([{ tipo: 'exp', valor: 52.38, data: H }], [{ tipo: 'exp', valor: 52.38, data: '2026-11-09' }]).join(), 'true'],
+  [marcarRepetidos([{ tipo: 'exp', valor: 52.38, data: H }], [{ tipo: 'exp', valor: 52.38, data: '2026-11-07' }]).join(), 'false'],
+  [marcarRepetidos([{ tipo: 'exp', valor: 8, data: H }, { tipo: 'exp', valor: 8, data: H }], [{ tipo: 'exp', valor: 8, data: H }]).join(), 'true,false'],
+  [marcarRepetidos([{ tipo: 'inc', valor: 100, data: H }], [{ tipo: 'exp', valor: 100, data: H }]).join(), 'false'],
   [validarItensIA({ itens: Array.from({ length: 50 }, () => ({ tipo: 'saida', descricao: 'a', valor: 1, data: H, categoria: 'Outros' })) }, H, CI).length, 20],
 );
 for (const [obt, esp] of extras) if (obt !== esp) { falhas++; console.log(`✗ extra: esperado ${esp} · obtido ${obt}`); }

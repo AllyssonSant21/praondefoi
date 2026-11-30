@@ -796,6 +796,31 @@ async function lancarNoBanco(wa: string, l: Lanc) {
   catch (err) { if (/bot_lancar: (400|404)/.test(String(err))) return rpc('bot_lancar', args); throw err; }
 }
 
+// a mesma foto/PDF mandada de novo: acha o que já está lançado no controle (mesmo tipo e valor, data com até 1 dia de diferença).
+// Cada lançamento existente serve para um item só (duas compras iguais no mesmo cupom e uma lançada → só uma é repetida).
+export function marcarRepetidos(ls: { tipo: string; valor: number; data: string }[], existentes: { tipo: string; valor: number; data: string }[]): boolean[] {
+  const usados = new Set<number>();
+  const dias = (a: string, b: string) => Math.abs(new Date(a + 'T12:00:00Z').getTime() - new Date(b + 'T12:00:00Z').getTime()) / 86_400_000;
+  return ls.map(l => {
+    const k = existentes.findIndex((x, j) => !usados.has(j) && x.tipo === l.tipo && Math.abs(Number(x.valor) - l.valor) < 0.005 && dias(x.data, l.data) <= 1);
+    if (k >= 0) usados.add(k);
+    return k >= 0;
+  });
+}
+async function lancadosPerto(cid: string, ls: Lanc[]) {
+  if (!cid || !ls.length) return [];
+  const datas = ls.map(l => l.data).sort();
+  const somar = (iso: string, d: number) => { const x = new Date(iso + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); };
+  const key = env('SUPABASE_SERVICE_ROLE_KEY');
+  const headers: Record<string, string> = { apikey: key };
+  if (!key.startsWith('sb_')) headers.Authorization = `Bearer ${key}`;
+  const q = `controle_id=eq.${encodeURIComponent(cid)}&data=gte.${somar(datas[0], -1)}&data=lte.${somar(datas[datas.length - 1], 1)}&select=tipo,valor,data&limit=1000`;
+  try {
+    const r = await fetch(`${env('SUPABASE_URL')}/rest/v1/lancamentos?${q}`, { headers });
+    return r.ok ? await r.json() : [];
+  } catch { return []; }
+}
+
 async function lerArquivoBot(c: Canal) {
   const a = c.arquivo!;
   const ctx = await rpc('bot_contexto', { p_wa: c.id });
@@ -820,6 +845,19 @@ async function lerArquivoBot(c: Canal) {
   }
   const lancs: Lanc[] = itens.map(i => ({ tipo: i.tipo, valor: i.valor, data: i.data, categoria: i.categoria, descricao: i.descricao, duvida: 'ia' }));
   const restam = s.restam != null ? `\n_Leituras de foto/áudio restantes este mês: ${s.restam}._` : '';
+  // já lançado antes (a mesma foto ou PDF mandada de novo)? Não lança direto: mostra o que parece repetido e pergunta
+  const rep = marcarRepetidos(lancs, await lancadosPerto(ctx.controle_id, lancs));
+  if (rep.some(Boolean)) {
+    const n = rep.filter(Boolean).length, todos = n === lancs.length;
+    const lista = lancs.map((l, i) => `${rep[i] ? '⚠️ ' : ''}${resumoLanc([l], hoje)}`).join('\n');
+    if (todos) {
+      await rpc('bot_pendente', { p_wa: c.id, p_pendente: { falta: 'confirmar', texto: '[arquivo]', cmd: { tipo: 'lancar', lancs } } });
+      return c.enviar(`🕵️ ${n > 1 ? 'Esses lançamentos já estão' : 'Isso já está'} no seu controle (mesmo valor e data):\n${lista}\n\nLançar de novo mesmo assim? Responda *sim* ou *não*.` + restam);
+    }
+    const novos = lancs.filter((_l, i) => !rep[i]);
+    await rpc('bot_pendente', { p_wa: c.id, p_pendente: { falta: 'confirmar', texto: '[arquivo]', cmd: { tipo: 'lancar', lancs: novos } } });
+    return c.enviar(`🕵️ Li ${lancs.length} lançamentos. Os marcados com ⚠️ já estão no seu controle (mesmo valor e data):\n${lista}\n\nLanço só os ${novos.length} novos? Responda *sim* ou *não*.` + restam);
+  }
   // leitura clara: lança direto (dá para desfazer); só pergunta quando a IA ficou em dúvida
   if (!itens.some(i => i.confianca === 'baixa')) {
     for (const l of lancs) {

@@ -1366,6 +1366,27 @@ async function paraWav(blob){
 }
 const paraB64 = blob => new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = erro; r.readAsDataURL(blob); });
 
+// para cada item, se já existe no controle um lançamento igual (tipo, valor, data ±1 dia), e também na lista que está na tela
+async function jaLancados(itens){
+  const ok = itens.filter(i => dataValida(i.data));
+  if (!ok.length || !state.cid) return itens.map(() => false);
+  const dia = (iso, d) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + d); return isoDe(x); };
+  const datas = ok.map(i => i.data).sort();
+  let banco = [];
+  try {
+    const { data } = await sb.from('lancamentos').select('id,tipo,valor,data').eq('controle_id', state.cid).gte('data', dia(datas[0], -1)).lte('data', dia(datas[datas.length - 1], 1)).limit(2000);
+    banco = data || [];
+  } catch(e){}
+  const pool = banco.map(x => ({ tipo: x.tipo, valor: Number(x.valor), data: x.data }))
+    .concat((rp.itens || []).map(x => ({ tipo: x.type, valor: x.amount, data: x.date })));
+  const usados = new Set();
+  return itens.map(i => {
+    const k = pool.findIndex((x, j) => !usados.has(j) && x.tipo === i.tipo && Math.abs(x.valor - i.valor) < 0.005 && dataValida(i.data) &&
+      Math.abs((new Date(x.data) - new Date(i.data)) / 864e5) <= 1);
+    if (k >= 0) usados.add(k);
+    return k >= 0;
+  });
+}
 async function rpEnviarIA(blob, mime){
   if (!blob || !blob.size) return toast('Não consegui abrir esse arquivo.');
   if (blob.size > 5 * 1024 * 1024) return toast('Arquivo grande demais (máximo 5 MB).');
@@ -1382,9 +1403,14 @@ async function rpEnviarIA(blob, mime){
       tamanho: 'Arquivo grande demais (máximo 5 MB).', rede: 'Sem internet. A leitura por IA precisa de conexão.' };
     if (!r || r.erro){ rp.aviso = MSG[r?.erro] || 'Não consegui ler agora. Tente de novo daqui a pouco.'; return; }
     if (!r.itens.length){ rp.aviso = 'Não achei nenhum valor. Tente uma foto mais nítida, ou escreva o gasto (não gastou sua leitura).'; return; }
-    rp.itens.push(...r.itens.map(i => rpItem({ type: i.tipo, desc: i.descricao, amount: i.valor, date: i.data, cat: i.categoria,
-      nota: i.confianca === 'baixa' ? 'A IA ficou em dúvida aqui: confira valor e data.' : '' })).map(i => ({ ...i, sel: true })));
-    rp.aviso = `🕵️ A IA leu ${r.itens.length > 1 ? `${r.itens.length} lançamentos` : '1 lançamento'}. Confira antes de lançar.`;
+    // já lançado? (mesmo tipo e valor, data com até 1 dia de diferença; cada lançamento do app serve para uma linha só)
+    const ja = await jaLancados(r.itens.map(i => ({ tipo: i.tipo, valor: i.valor, data: i.data })));
+    const novos = r.itens.map((i, n) => ({ ...rpItem({ type: i.tipo, desc: i.descricao, amount: i.valor, date: i.data, cat: i.categoria, dup: ja[n],
+      nota: i.confianca === 'baixa' ? 'A IA ficou em dúvida aqui: confira valor e data.' : '' }) }));
+    novos.forEach(i => { i.sel = !i.dup; });
+    rp.itens.push(...novos);
+    const nd = novos.filter(i => i.dup).length;
+    rp.aviso = `🕵️ A IA leu ${r.itens.length > 1 ? `${r.itens.length} lançamentos` : '1 lançamento'}.${nd ? ` ${nd === 1 ? '1 parece já lançado (desmarcado)' : `${nd} parecem já lançados (desmarcados)`}.` : ''} Confira antes de lançar.`;
   } catch { rp.aviso = 'Não consegui ler agora. Tente de novo daqui a pouco.'; }
   finally { rp.lendo = false; renderRapido(); }
 }
@@ -6369,23 +6395,40 @@ function fiDataNaFatura(k, iso, mk, parcela = 1){
   const f = datasFatura(k, alvo).fecha; f.setDate(f.getDate() - 1);       // senão: véspera do fechamento da fatura certa
   return isoDe(f);
 }
-function fiDuplicada(k, it){
-  const n = PE().norm(it.desc).split(' ')[0] || '';
-  return (state.compras || []).some(c => c.cartao_id === k.id && !c.ajuste && Number(c.parcelas) === it.parcelas &&
-    Math.abs(Number(c.valor) / c.parcelas - it.valor) < 0.02 && (it.parcelas > 1 ? PE().norm(c.descricao).startsWith(n) : Math.abs((new Date(c.data) - new Date(it.data)) / 864e5) <= 1));
+// Já cadastrada? Uma compra do app "bate" com a linha da fatura quando cai NA MESMA FATURA, com a mesma parcela,
+// o mesmo número de parcelas e o mesmo valor de parcela (±2 centavos). O nome só desempata (a IA escreve o nome
+// de um jeito diferente a cada leitura, e a data pode ter sido ajustada para cair na fatura certa).
+// Cada compra do app só serve para UMA linha: duas compras iguais na fatura e uma no app → só uma fica marcada.
+const fiPalavras = t => new Set(PE().norm(t || '').split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !/^(parc|parcela|compra|pag|pagto|www|com|ltda)$/.test(w)));
+function fiMarcarDuplicadas(k){
+  const usados = new Set();
+  const doApp = (state.compras || []).filter(c => c.cartao_id === k.id && !c.ajuste);
+  fi.itens.forEach(it => {
+    if (it.tipo !== 'compra'){ it.dup = false; return; }
+    const pw = fiPalavras(it.desc);
+    const cands = doApp.filter(c => !usados.has(c.id) && Number(c.parcelas) === it.parcelas
+      && Math.abs(valorParcela(c, it.parcela - 1) - it.valor) <= 0.02
+      && it.parcela >= iniDe(c) && faturaDaParcela(c, it.parcela) === fi.mk);
+    // prefere a de nome parecido; senão a de data mais perto
+    const nota = c => { const cw = fiPalavras(c.descricao); let n = 0; pw.forEach(w => { if (cw.has(w)) n++; }); return n; };
+    const dist = c => it.data ? Math.abs((new Date(c.data) - new Date(it.data)) / 864e5) : 99;
+    cands.sort((x, y) => nota(y) - nota(x) || dist(x) - dist(y));
+    const c = cands[0];
+    const era = it.dup;
+    it.dup = !!c;
+    if (c) usados.add(c.id);
+    if (it.dup) it.sel = false; else if (era) it.sel = true;
+  });
 }
 function fiMontar(brutos){
   const k = fiCartao();
-  fi.itens = brutos.map(b => {
-    const it = { ...b, sel: b.tipo === 'compra' };
-    if (it.tipo === 'compra' && fiDuplicada(k, it)){ it.dup = true; it.sel = false; }
-    return it;
-  });
+  fi.itens = brutos.map(b => ({ ...b, dup: false, sel: b.tipo === 'compra' }));
   // fatura mais provável: onde cai a maioria das compras à vista
   const cont = {};
   fi.itens.filter(i => i.tipo === 'compra' && i.parcelas === 1 && i.data).forEach(i => { const m = faturaDaCompra(k, i.data); cont[m] = (cont[m] || 0) + 1; });
   const melhor = Object.entries(cont).sort((a, b) => b[1] - a[1])[0];
   if (melhor && fiMeses(k).includes(melhor[0])) fi.mk = melhor[0];
+  fiMarcarDuplicadas(k);
 }
 // CSV de fatura: como o lerCSV, mas acha a coluna de parcela ("Parcela", "Tipo": "Parcela 2/10", "1/3", "Única")
 // e, se houver valor em dólar e em reais, usa o de reais
@@ -6521,12 +6564,12 @@ $('dlg2Body').addEventListener('change', e => {
   if (t.id === 'fiTxt' && t.files[0]) return fiArquivoTexto(t.files[0]);
   if (t.id === 'fiIa' && t.files[0]) return fiArquivoIA(t.files[0]);
   if (t.id === 'fiCartao'){ fi.kid = t.value; fi.mk = faturaAbertaDoMes(fiCartao(), mkey(state.y, state.m)); if (fi.itens.length) fiMontar(fi.itens); return renderFatura(); }
-  if (t.id === 'fiMes'){ fi.mk = t.value; return; }
+  if (t.id === 'fiMes'){ fi.mk = t.value; if (fi.itens.length) fiMarcarDuplicadas(fiCartao()); return renderFatura(); }
   if (t.dataset.fiSel != null){ fi.itens[+t.dataset.fiSel].sel = t.checked; return renderFatura(); }
   if (t.dataset.fiCat != null){ fi.itens[+t.dataset.fiCat].cat = t.value; return; }
   if (t.dataset.fiPar != null){
     const i = fi.itens[+t.dataset.fiPar], m = t.value.match(/^\s*(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})\s*$/i);
-    if (m && +m[2] >= 1 && +m[2] <= 24 && +m[1] >= 1 && +m[1] <= +m[2]){ i.parcela = +m[1]; i.parcelas = +m[2]; }
+    if (m && +m[2] >= 1 && +m[2] <= 24 && +m[1] >= 1 && +m[1] <= +m[2]){ i.parcela = +m[1]; i.parcelas = +m[2]; fiMarcarDuplicadas(fiCartao()); }
     else toast('Escreva a parcela assim: 3/10 (ou 1/1 para à vista).');
     return renderFatura();
   }
