@@ -1633,7 +1633,7 @@ function repetidosDoMes(lista){
   const mais_antigo = (a, b) => a.date < b.date || (a.date === b.date && ordem.get(a.id) > ordem.get(b.id));
   const res = {};
   for (const e of lista){
-    if (e.pend || nao.has(e.id)) continue;
+    if (e.pend || nao.has(e.id) || !currentUser || e.uid !== currentUser.id) continue;   // só avisa no que a pessoa pode abrir e resolver
     const o = lista.find(x => x !== e && !x.pend && x.type === e.type && Math.abs(x.amount - e.amount) < 0.005
       && Math.abs(dias(x.date) - dias(e.date)) <= 1 && mais_antigo(x, e));
     if (o) res[e.id] = o;
