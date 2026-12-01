@@ -2327,6 +2327,12 @@ html body #viewApp#viewApp :is(.side-item.on,.side-item[aria-current="page"]){ba
 html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba[aria-selected="true"],.seg button[aria-pressed="true"],.chip[aria-pressed="true"],.meta-abas button[aria-pressed="true"]) :is(svg,.ct-n),
 html body #viewApp#viewApp :is(.side-item.on,.side-item[aria-current="page"]) svg{color:#0E1525 !important}
 html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba[aria-selected="true"],.seg button[aria-pressed="true"],.chip[aria-pressed="true"]):hover{background:#F5C518 !important}
+
+/* ===== EXTRATO × CONTAS A PAGAR (v184) ===== */
+.rp-conta{display:flex;align-items:flex-start;gap:8px;grid-column:1/-1;padding:8px 10px;border-left:4px solid #E2B11C;background:rgba(226,177,28,.12);border-radius:4px;font-size:13.5px;cursor:pointer}
+.rp-conta input{width:18px;height:18px;margin:1px 0 0;accent-color:#0E1525;flex:none}
+html[data-tema="escuro"] .rp-conta input{accent-color:#FED13D}
+.rp-conta small{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -3156,6 +3162,6 @@ html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :
 <div class="hmg-tag">Versão de teste (HMG)</div>
 
 <script src="entender.js?v=6"></script>
-<script src="app.js?v=183"></script>
+<script src="app.js?v=184"></script>
 </body>
 </html>

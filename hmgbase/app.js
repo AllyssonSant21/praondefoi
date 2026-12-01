@@ -1180,7 +1180,8 @@ function renderRapido(){
             <input class="input rp-valor" data-f="amount" inputmode="decimal" value="${esc(i.amount.toFixed(2).replace('.', ','))}" aria-label="Valor">
             <input class="input rp-data" data-f="date" type="date" value="${esc(i.date)}" aria-label="Data">
             <select class="input rp-cat" data-f="cat" aria-label="Categoria">${cel(i.type, i.cat)}</select>
-            ${i.dup ? '<span class="rp-dup">Parece já lançado (mesmo valor e data). Marque se quiser lançar mesmo assim.</span>' : i.nota ? `<span class="rp-dup">${esc(i.nota)}</span>` : ''}
+            ${i.conta ? `<label class="rp-conta"><input type="checkbox" data-f="baixa"${i.baixa ? ' checked' : ''}><span>Dar baixa em <b>${esc(i.conta.nome)}${i.conta.n ? ` ${i.conta.n}/${i.conta.tot}` : ''}</b> · ${esc(mlabel(i.conta.mk))}${Math.abs(i.conta.falta - i.amount) > 0.009 ? ` <small>(na conta estava ${brl(i.conta.falta)}; fica o valor pago)</small>` : ''}</span></label>` : ''}
+            ${i.dup ? `<span class="rp-dup">${esc(i.nota || 'Parece já lançado (mesmo valor e data). Marque se quiser lançar mesmo assim.')}</span>` : i.nota ? `<span class="rp-dup">${esc(i.nota)}</span>` : ''}
           </div>`).join('')}</div>
         <div class="rp-rodape" id="rpRodape"></div>
       </div>` : ''}`;
@@ -1190,7 +1191,8 @@ function rpRodape(){
   const el = $('rpRodape'); if (!el) return;
   const tot = rp.itens.filter(i => i.sel);
   const soma = tot.reduce((a, i) => a + (i.type === 'exp' ? -i.amount : i.amount), 0);
-  el.innerHTML = `<span class="hint">${plural(tot.length, 'lançamento')} · saldo ${soma < 0 ? '−' : '+'}${brl(Math.abs(soma))}</span>
+  const bx = tot.filter(i => i.conta && i.baixa).length;
+  el.innerHTML = `<span class="hint">${plural(tot.length, 'lançamento')}${bx ? ` (${bx} ${bx > 1 ? 'dão' : 'dá'} baixa em conta${bx > 1 ? 's' : ''})` : ''} · saldo ${soma < 0 ? '−' : '+'}${brl(Math.abs(soma))}</span>
     <button class="btn btn-primary" type="button" data-rp="lancar"${tot.length && !rp.salvando ? '' : ' disabled'}>${rp.salvando ? 'Lançando…' : `Lançar ${tot.length || ''}`}</button>`;
 }
 
@@ -1331,8 +1333,9 @@ async function rpArquivo(file){
     const nota = cartao && type === 'inc' && /pagamento|pgto/i.test(desc) ? 'Pagamento da fatura: normalmente não precisa lançar.' : '';
     return rpItem({ type, desc, amount, date: i.data, cat: E.categorizar(desc, type, cats, dic), dup: k >= 0, nota });
   }).sort((a, b) => b.date.localeCompare(a.date));
+  const ligadas = await rpLigarContas();
   const dups = rp.itens.filter(i => i.dup).length;
-  rp.aviso = `${rp.itens.length} ${rp.itens.length === 1 ? 'movimentação' : 'movimentações'} no extrato${dups ? ` · ${dups} parece${dups > 1 ? 'm' : ''} já lançada${dups > 1 ? 's' : ''} (desmarcada${dups > 1 ? 's' : ''})` : ''}${cortados ? ` · só as 300 mais recentes (${cortados} ficaram de fora)` : ''}.`;
+  rp.aviso = `${rp.itens.length} ${rp.itens.length === 1 ? 'movimentação' : 'movimentações'} no extrato${ligadas ? ` · ${ligadas === 1 ? '1 é pagamento de conta' : `${ligadas} são pagamentos de contas`} (dá baixa em Contas a pagar)` : ''}${dups ? ` · ${dups} parece${dups > 1 ? 'm' : ''} já lançada${dups > 1 ? 's' : ''} (desmarcada${dups > 1 ? 's' : ''})` : ''}${cortados ? ` · só as 300 mais recentes (${cortados} ficaram de fora)` : ''}.`;
   renderRapido();
 }
 
@@ -1367,6 +1370,71 @@ async function paraWav(blob){
 const paraB64 = blob => new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = erro; r.readAsDataURL(blob); });
 
 // para cada item, se já existe no controle um lançamento igual (tipo, valor, data ±1 dia), e também na lista que está na tela
+/* ---------- extrato × contas a pagar ----------
+   Saída do extrato que é o pagamento de uma conta (ou parcela de dívida, que também é conta):
+   · conta em aberto → a linha ganha "Dar baixa em Luz" (marcado; a pessoa desmarca se não for). Ao lançar, paga a conta
+     em vez de criar saída solta. Bate pelo valor que falta (centavos) ou pelo nome parecido com valor de 70% a 150%
+     (juros/desconto), com vencimento até FOLGA_CONTA dias da data do extrato.
+   · conta já paga no app → se houver pagamento com o mesmo valor até FOLGA_CONTA dias, a linha vem desmarcada
+     (o "já lançado" comum só olha 1 dia; boleto costuma compensar depois). Devolve quantas linhas viraram baixa. */
+const FOLGA_CONTA = 5;
+async function rpLigarContas(){
+  if (!state.cid || !state.contasOk || !(state.contas || []).length) return 0;
+  const saidas = rp.itens.filter(i => i.type === 'exp' && !i.conta && !i.feito && dataValida(i.date));
+  if (!saidas.length) return 0;
+  const N = x => PE().norm(x || '');
+  const diaN = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 864e5;
+  const meses = [...new Set(saidas.flatMap(i => [-1, 0, 1].map(d => mkey(+i.date.slice(0, 4), +i.date.slice(5, 7) - 1 + d))))];
+  let pags = [];
+  try {
+    const { data, error } = await sb.from('pagamentos').select('conta_id,mes,valor,data').eq('controle_id', state.cid).in('mes', meses);
+    if (error) return 0;
+    pags = data || [];
+  } catch(e){ return 0; }
+  // cada conta em cada mês: quanto falta e quando vence
+  const insts = [];
+  for (const c of state.contas) for (const mk of meses){
+    if (!ocorre(c, mk)) continue;
+    const y = +mk.slice(0, 4), m = +mk.slice(5, 7) - 1;
+    const due = `${y}-${pad(m + 1)}-${pad(Math.min(c.dia, new Date(y, m + 1, 0).getDate()))}`;
+    const ov = state.cmeses[c.id + '|' + mk], total = ov != null ? ov : Number(c.valor);
+    const pago = r2(pags.filter(p => p.conta_id === c.id && p.mes === mk).reduce((s, p) => s + Number(p.valor), 0));
+    const toks = N(c.nome).split(/[^a-z0-9]+/).filter(t => t.length >= 3 && !/^(conta|contas|parcela|boleto|fatura|pagamento|mensal|mes)$/.test(t));
+    insts.push({ c, mk, due, total, pago, falta: Math.max(0, r2(total - pago)), toks, n: c.tipo === 'parcelada' ? mdiff(c.inicio, mk) + 1 : null });
+  }
+  const usadosPag = new Set(), usadas = new Set();
+  let ligadas = 0;
+  for (const i of saidas){
+    // 1) já pago em Contas a pagar (o pagamento criou a saída; o banco pode ter debitado alguns dias depois)
+    const jp = pags.findIndex((p, k) => !usadosPag.has(k) && Math.abs(Number(p.valor) - i.amount) < 0.025 && Math.abs(diaN(p.data) - diaN(i.date)) <= FOLGA_CONTA);
+    if (jp >= 0){
+      usadosPag.add(jp);
+      const c = state.contas.find(x => x.id === pags[jp].conta_id);
+      if (!i.dup){ i.dup = true; i.sel = false; }
+      i.nota = `Já paga em Contas a pagar${c ? `: ${c.nome}` : ''}. Marque só se for outro pagamento.`;
+      continue;
+    }
+    if (i.dup) continue;   // já existe saída igual no app: não oferece baixa (evita lançar duas vezes)
+    // 2) conta em aberto
+    const d = N(i.desc);
+    let melhor = null, nota = 0;
+    for (const x of insts){
+      if (x.falta <= 0 || usadas.has(x) || Math.abs(diaN(x.due) - diaN(i.date)) > FOLGA_CONTA) continue;
+      const valorIgual = Math.abs(x.falta - i.amount) < 0.025;
+      const nome = x.toks.some(t => d.includes(t)) && i.amount >= x.falta * 0.7 && i.amount <= x.falta * 1.5;
+      const pts = (valorIgual ? 2 : 0) + (nome ? 1 : 0);
+      if (!pts) continue;
+      if (pts > nota || (pts === nota && Math.abs(diaN(x.due) - diaN(i.date)) < Math.abs(diaN(melhor.due) - diaN(i.date)))){ melhor = x; nota = pts; }
+    }
+    if (melhor){
+      usadas.add(melhor);
+      i.conta = { id: melhor.c.id, mk: melhor.mk, nome: melhor.c.nome, n: melhor.n, tot: melhor.c.parcelas, falta: melhor.falta, pago: melhor.pago };
+      i.baixa = true; ligadas++;
+    }
+  }
+  return ligadas;
+}
+
 async function jaLancados(itens){
   const ok = itens.filter(i => dataValida(i.data));
   if (!ok.length || !state.cid) return itens.map(() => false);
@@ -1409,6 +1477,7 @@ async function rpEnviarIA(blob, mime){
       nota: i.confianca === 'baixa' ? 'A IA ficou em dúvida aqui: confira valor e data.' : '' }) }));
     novos.forEach(i => { i.sel = !i.dup; });
     rp.itens.push(...novos);
+    await rpLigarContas();
     const nd = novos.filter(i => i.dup).length;
     rp.aviso = `🕵️ A IA leu ${r.itens.length > 1 ? `${r.itens.length} lançamentos` : '1 lançamento'}.${nd ? ` ${nd === 1 ? '1 parece já lançado (desmarcado)' : `${nd} parecem já lançados (desmarcados)`}.` : ''} Confira antes de lançar.`;
   } catch { rp.aviso = 'Não consegui ler agora. Tente de novo daqui a pouco.'; }
@@ -1454,9 +1523,23 @@ async function rpLancar(){
   sel.forEach(i => { if (!i.id) i.id = novoId(); });
   const cid = state.cid;
   rp.salvando = true; rp.aviso = ''; renderRapido();
-  let feitos = 0;
-  for (let k = 0; k < sel.length; k += 200){
-    const lote = sel.slice(k, k + 200);
+  let feitos = 0, baixas = 0;
+  // pagamento de conta: dá baixa na conta (o pagar_conta já cria a saída em Lançamentos); valor diferente (juros, desconto) vira o valor do mês
+  for (const i of sel.filter(x => x.conta && x.baixa)){
+    const c = i.conta;
+    let r = Math.abs(c.falta - i.amount) > 0.009 ? await sb.rpc('valor_do_mes', { conta: c.id, p_mes: c.mk, p_valor: r2(c.pago + i.amount) }) : { error: null };
+    if (!r.error) r = await sb.rpc('pagar_conta', { conta: c.id, p_mes: c.mk, p_valor: i.amount, p_data: i.date });
+    if (r.error){
+      rp.salvando = false;
+      rp.itens = rp.itens.filter(x => !x.feito);
+      rp.aviso = `⚠️ Não deu para dar baixa em "${esc(c.nome)}": ${esc(rpcMsg(r.error))}${feitos ? ` (${feitos} já foram e saíram da lista)` : ''}. Desmarque "Dar baixa" para lançar como saída comum.`;
+      renderRapido(); if (feitos) refresh(); return;
+    }
+    i.feito = true; feitos++; baixas++;
+  }
+  const comuns = sel.filter(x => !x.feito);
+  for (let k = 0; k < comuns.length; k += 200){
+    const lote = comuns.slice(k, k + 200);
     const { error } = await sb.from('lancamentos').insert(lote.map(i => ({ ...toRow({ type: i.type, desc: i.desc.trim(), cat: i.cat, amount: i.amount, date: i.date }), id: i.id, controle_id: cid })));
     if (error){
       rp.salvando = false;
@@ -1470,7 +1553,7 @@ async function rpLancar(){
   }
   rp.salvando = false;
   closeDlg2();
-  toast(`${plural(feitos, 'lançamento')} ${feitos > 1 ? 'feitos' : 'feito'} ✅`, true);
+  toast(`${plural(feitos, 'lançamento')} ${feitos > 1 ? 'feitos' : 'feito'}${baixas ? ` · ${baixas} ${baixas > 1 ? 'contas pagas' : 'conta paga'}` : ''} ✅`, true);
   await refresh();
 }
 
@@ -1496,6 +1579,7 @@ $('dlg2Body').addEventListener('change', e => {
   const i = rp.itens[Number(row.dataset.k)], f = e.target.dataset.f; if (!i || !f) return;
   // atualiza só o que mudou (redesenhar tudo faria perder o toque no próximo campo)
   if (f === 'sel'){ i.sel = e.target.checked; row.classList.toggle('off', !i.sel); }
+  else if (f === 'baixa') i.baixa = e.target.checked;
   else if (f === 'amount'){ const v = PE().lerValor(e.target.value) ?? numBanco(e.target.value); i.amount = v > 0 ? Math.round(v * 100) / 100 : 0; e.target.value = i.amount.toFixed(2).replace('.', ','); }
   else if (f === 'type'){
     i.type = e.target.value; i.cat = catValida(i.type, PE().categorizar(i.desc, i.type, catsCtl(), dicDetetive || []));
