@@ -2285,7 +2285,7 @@ html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) .
 html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-primary,#addBtn){border-radius:6px !important}
 
 /* ===== MARCA D'ÁGUA NO APP (v180): os 6 desenhos da capa, bem apagados, por cima dos painéis (não pega clique), em todas as abas ===== */
-#viewApp .app-marcas{position:fixed;inset:0;z-index:40;pointer-events:none;overflow:hidden}
+#viewApp .app-marcas{position:fixed;inset:0;z-index:10;pointer-events:none;overflow:hidden}   /* acima dos painéis (até 5), abaixo do topo (15), do menu (20) e da barra de baixo (30) */
 #viewApp .app-marcas svg{position:absolute;width:var(--t,220px);height:var(--t,220px);color:#0E1525;opacity:.045;transform:rotate(var(--r,0deg))}
 html[data-tema="escuro"] #viewApp .app-marcas svg{color:#fff;opacity:.04}
 #viewApp .app-marcas .m1{left:24%;top:6%;--r:-8deg;--t:200px}
@@ -2317,6 +2317,8 @@ html[data-tema="escuro"] .dup-tag{color:#FED13D;background:rgba(254,209,61,.14)}
 .dup-aviso span{font-size:13.5px;color:var(--muted)}
 .dup-aviso .dup-bts{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
 @media (max-width:600px){.sel-bts{margin-left:0;width:100%}.sel-bts .btn{flex:1}.sel-barra{top:52px}}
+/* com um controle só, a aba não estica (no celular ela ocupava a largura toda) */
+html body #viewApp .ctrlbar .ct-abas:has(.ct-aba:only-child) .ct-aba{flex:0 0 auto !important}
 @media (max-width:900px){.lanc-lista.modo-sel .sel-cx{float:left;margin:3px 12px 0 0}.lanc-lista.modo-sel tr.vn-l td:nth-child(2)::after{content:"";display:block;clear:both}}
 
 /* ===== SELECIONADO EM AMARELO (v181): abas, Saída/Entrada, filtros e o item do menu lateral no amarelo do app ===== */
@@ -3154,6 +3156,6 @@ html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :
 <div class="hmg-tag">Versão de teste (HMG)</div>
 
 <script src="entender.js?v=6"></script>
-<script src="app.js?v=182"></script>
+<script src="app.js?v=183"></script>
 </body>
 </html>
