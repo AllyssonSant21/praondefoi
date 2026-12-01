@@ -2229,6 +2229,35 @@ html body #viewApp .ctrlbar .ct-acoes{-webkit-mask-image:none !important;mask-im
   html body #viewApp .ctrlbar :is(#ctrlShare,#ctrlNew,#ctrlJoin,#ctrlManage,#ctrlDel){flex:1 1 auto !important;justify-content:center;min-height:38px !important}
   html body #viewApp .ctrlbar .olho-mini{align-self:center;height:38px}
 }
+/* ===== ESTILO "LANÇAR RÁPIDO" (v178): botões, abas e campos sem caixa, só texto forte + ícone dourado + linha embaixo ===== */
+html body #viewApp{--es-linha:rgba(var(--fg-rgb),.14);--es-ic:#7A5B00;--es-forte:#0E1525}
+html[data-tema="escuro"] body #viewApp{--es-ic:#FED13D;--es-forte:#FED13D}
+/* botões secundários: sem caixa, só texto forte + ícone dourado + linha embaixo */
+html body #viewApp :is(.btn-secondary,.btn-ghost,#btnComparar,.cmp-linha .btn,#kcVerCartoes,.btn-graf,.ctrlbar #ctrlShare,.ctrlbar #ctrlNew,.ctrlbar #ctrlJoin,.ctrlbar #ctrlManage,.ctrlbar #ctrlDel){
+  background:transparent !important;border:0 !important;border-bottom:1px solid var(--es-linha) !important;border-radius:0 !important;box-shadow:none !important;
+  padding:0 2px !important;min-height:40px !important;color:var(--text) !important;font-weight:700 !important;font-size:14px !important;gap:8px !important}
+html body #viewApp :is(.btn-secondary,.btn-ghost,.ctrlbar .btn) svg{color:var(--es-ic) !important}
+html body #viewApp :is(.btn-secondary,.btn-ghost,.ctrlbar .btn):hover{border-bottom-color:var(--text) !important;background:transparent !important}
+html body #viewApp .ctrlbar #ctrlDel,html body #viewApp .ctrlbar #ctrlDel svg{color:var(--vn-neg) !important}
+html body #viewApp .ctrlbar .ct-acoes{gap:4px 22px !important}
+/* abas (controles, Saída/Entrada, filtros): texto solto, a escolhida ganha traço grosso embaixo */
+html body #viewApp .ctrlbar .ct-abas{background:transparent !important;padding:0 !important;gap:20px !important;border-bottom:1px solid var(--es-linha);border-radius:0 !important}
+html body #viewApp :is(.ctrlbar .ct-aba,.seg button,.chip){background:transparent !important;border:0 !important;border-radius:0 !important;box-shadow:none !important;
+  padding:8px 0 !important;margin-bottom:-1px;border-bottom:3px solid transparent !important;color:var(--muted) !important;font-weight:700 !important}
+html body #viewApp :is(.ctrlbar .ct-aba,.seg button,.chip) svg{color:var(--es-ic) !important;opacity:1 !important}
+html body #viewApp :is(.ctrlbar .ct-aba[aria-selected="true"],.seg button[aria-pressed="true"],.chip[aria-pressed="true"]){
+  background:transparent !important;color:var(--text) !important;border-bottom-color:var(--es-forte) !important}
+html body #viewApp .ctrlbar .ct-aba .ct-n{background:transparent !important;border:1px solid var(--es-linha);border-radius:0 !important;color:inherit}
+html body #viewApp .seg{background:transparent !important;border:0 !important;border-bottom:1px solid var(--es-linha) !important;border-radius:0 !important;padding:0 !important;gap:24px !important;box-shadow:none !important}
+html body #viewApp .seg button{flex:0 0 auto !important}
+/* campos de digitar: sem caixa, só a linha embaixo (fica forte ao digitar) */
+html body #viewApp#viewApp :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea){
+  border:0 !important;border-bottom:1px solid rgba(var(--fg-rgb),.22) !important;border-radius:0 !important;background-color:transparent !important;padding-left:2px !important;box-shadow:none !important}
+html body #viewApp#viewApp :is(input,select,textarea):focus{border-bottom:2px solid var(--es-forte) !important;box-shadow:none !important}
+/* botão principal: cheio, mas quase quadrado */
+html body #viewApp :is(.btn-primary,#addBtn){border-radius:3px !important;box-shadow:none !important}
+html body #viewApp .ctrlbar,html body #viewApp :is(.blueprint,.lanc-lista,.lanc-cats,.rp-destaque,.stats.resumo){border-radius:6px !important}
+html body #viewApp#viewApp #busca{border-bottom:0 !important;background:rgba(var(--fg-rgb),.05) !important;border-radius:4px !important}
 </style>
 </head>
 <body>
@@ -3048,6 +3077,6 @@ html body #viewApp .ctrlbar .ct-acoes{-webkit-mask-image:none !important;mask-im
 <div class="hmg-tag">Versão de teste (HMG)</div>
 
 <script src="entender.js?v=6"></script>
-<script src="app.js?v=177"></script>
+<script src="app.js?v=178"></script>
 </body>
 </html>
