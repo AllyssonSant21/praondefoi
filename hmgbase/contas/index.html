@@ -2284,10 +2284,10 @@ html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :
 html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) .ctrlbar .ct-aba .ct-n{background:transparent !important;border:0 !important;color:var(--muted)}
 html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-primary,#addBtn){border-radius:6px !important}
 
-/* ===== MARCA D'ÁGUA NO FUNDO DO APP (v179): os 6 desenhos da capa, bem apagados, atrás dos painéis, em todas as abas ===== */
-#viewApp .app-marcas{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
-#viewApp .app-marcas svg{position:absolute;width:var(--t,220px);height:var(--t,220px);color:#0E1525;opacity:.05;transform:rotate(var(--r,0deg))}
-html[data-tema="escuro"] #viewApp .app-marcas svg{color:#fff;opacity:.045}
+/* ===== MARCA D'ÁGUA NO APP (v180): os 6 desenhos da capa, bem apagados, por cima dos painéis (não pega clique), em todas as abas ===== */
+#viewApp .app-marcas{position:fixed;inset:0;z-index:40;pointer-events:none;overflow:hidden}
+#viewApp .app-marcas svg{position:absolute;width:var(--t,220px);height:var(--t,220px);color:#0E1525;opacity:.045;transform:rotate(var(--r,0deg))}
+html[data-tema="escuro"] #viewApp .app-marcas svg{color:#fff;opacity:.04}
 #viewApp .app-marcas .m1{left:24%;top:6%;--r:-8deg;--t:200px}
 #viewApp .app-marcas .m2{right:3%;top:14%;--r:6deg;--t:260px}
 #viewApp .app-marcas .m3{left:36%;top:52%;--r:-4deg;--t:240px}
@@ -3116,6 +3116,6 @@ html[data-tema="escuro"] #viewApp .app-marcas svg{color:#fff;opacity:.045}
 <div class="hmg-tag">Versão de teste (HMG)</div>
 
 <script src="entender.js?v=6"></script>
-<script src="app.js?v=179"></script>
+<script src="app.js?v=180"></script>
 </body>
 </html>
