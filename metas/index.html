@@ -1432,8 +1432,8 @@ html:not([data-tema="escuro"]) .cv-marca i{color:var(--cv-am-tx)}
   border:2px solid rgba(255,255,255,.55);box-shadow:inset 0 0 0 7px #05070c,inset 0 0 0 8px rgba(255,255,255,.18),-26px 34px 60px rgba(0,0,0,.45),0 0 0 1px rgba(254,209,61,.35),12px 0 0 -2px #1d2433,14px 2px 0 -2px rgba(255,255,255,.25)}
 html:not([data-tema="escuro"]) .cv-cel{border-color:rgba(14,21,37,.45)}
 .cv-cel:before{content:"";position:absolute;z-index:2;top:16px;left:50%;width:90px;height:22px;border-radius:12px;background:#05070c;transform:translateX(-50%)}
-.cv-tela{position:absolute;inset:10px;border-radius:35px;overflow:hidden;background:#fff url(logo/capa-app-v170-claro.webp) top center/100% auto no-repeat}
-html[data-tema="escuro"] .cv-tela{background:#0B111D url(logo/capa-app-v170-escuro.webp) top center/100% auto no-repeat}
+.cv-tela{position:absolute;inset:10px;border-radius:35px;overflow:hidden;background:#fff url(logo/capa-app-v181-claro.webp) top center/100% auto no-repeat}
+html[data-tema="escuro"] .cv-tela{background:#0B111D url(logo/capa-app-v181-escuro.webp) top center/100% auto no-repeat}
 .cv-brilho{position:absolute;inset:0;border-radius:44px;background:linear-gradient(115deg,rgba(255,255,255,.18),transparent 35%)}
 .cv-moeda{position:absolute;width:96px;height:96px;border-radius:50%;left:200px;top:-10px;display:grid;place-items:center;font-family:Rubik,sans-serif;font-weight:900;font-size:44px;color:#7a5400;transform:rotate(-14deg);z-index:1;
   background:radial-gradient(circle at 35% 30%,#fff3c2,#fed13d 35%,#c78c00 75%,#8a5f00);box-shadow:0 6px 0 #7a5400,0 16px 30px rgba(0,0,0,.4)}
@@ -2227,6 +2227,102 @@ html body #viewApp .ctrlbar .ct-acoes{-webkit-mask-image:none !important;mask-im
   html body #viewApp .ctrlbar :is(#ctrlShare,#ctrlNew,#ctrlJoin,#ctrlManage,#ctrlDel){flex:1 1 auto !important;justify-content:center;min-height:38px !important}
   html body #viewApp .ctrlbar .olho-mini{align-self:center;height:38px}
 }
+/* ===== ESTILO "LANÇAR RÁPIDO" (v178): botões, abas e campos sem caixa, só texto forte + ícone dourado + linha embaixo ===== */
+html body #viewApp{--es-linha:rgba(var(--fg-rgb),.14);--es-ic:#7A5B00;--es-forte:#0E1525}
+html[data-tema="escuro"] body #viewApp{--es-ic:#FED13D;--es-forte:#FED13D}
+/* botões secundários: sem caixa, só texto forte + ícone dourado + linha embaixo */
+html body #viewApp :is(.btn-secondary,.btn-ghost,#btnComparar,.cmp-linha .btn,#kcVerCartoes,.btn-graf,.ctrlbar #ctrlShare,.ctrlbar #ctrlNew,.ctrlbar #ctrlJoin,.ctrlbar #ctrlManage,.ctrlbar #ctrlDel){
+  background:transparent !important;border:0 !important;border-bottom:1px solid var(--es-linha) !important;border-radius:0 !important;box-shadow:none !important;
+  padding:0 2px !important;min-height:40px !important;color:var(--text) !important;font-weight:700 !important;font-size:14px !important;gap:8px !important}
+html body #viewApp :is(.btn-secondary,.btn-ghost,.ctrlbar .btn) svg{color:var(--es-ic) !important}
+html body #viewApp :is(.btn-secondary,.btn-ghost,.ctrlbar .btn):hover{border-bottom-color:var(--text) !important;background:transparent !important}
+html body #viewApp .ctrlbar #ctrlDel,html body #viewApp .ctrlbar #ctrlDel svg{color:var(--vn-neg) !important}
+html body #viewApp .ctrlbar .ct-acoes{gap:4px 22px !important}
+/* abas (controles, Saída/Entrada, filtros): texto solto, a escolhida ganha traço grosso embaixo */
+html body #viewApp .ctrlbar .ct-abas{background:transparent !important;padding:0 !important;gap:20px !important;border-bottom:1px solid var(--es-linha);border-radius:0 !important}
+html body #viewApp :is(.ctrlbar .ct-aba,.seg button,.chip){background:transparent !important;border:0 !important;border-radius:0 !important;box-shadow:none !important;
+  padding:8px 0 !important;margin-bottom:-1px;border-bottom:3px solid transparent !important;color:var(--muted) !important;font-weight:700 !important}
+html body #viewApp :is(.ctrlbar .ct-aba,.seg button,.chip) svg{color:var(--es-ic) !important;opacity:1 !important}
+html body #viewApp :is(.ctrlbar .ct-aba[aria-selected="true"],.seg button[aria-pressed="true"],.chip[aria-pressed="true"]){
+  background:transparent !important;color:var(--text) !important;border-bottom-color:var(--es-forte) !important}
+html body #viewApp .ctrlbar .ct-aba .ct-n{background:transparent !important;border:1px solid var(--es-linha);border-radius:0 !important;color:inherit}
+html body #viewApp .seg{background:transparent !important;border:0 !important;border-bottom:1px solid var(--es-linha) !important;border-radius:0 !important;padding:0 !important;gap:24px !important;box-shadow:none !important}
+html body #viewApp .seg button{flex:0 0 auto !important}
+/* campos de digitar: sem caixa, só a linha embaixo (fica forte ao digitar) */
+html body #viewApp#viewApp :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea){
+  border:0 !important;border-bottom:1px solid rgba(var(--fg-rgb),.22) !important;border-radius:0 !important;background-color:transparent !important;padding-left:2px !important;box-shadow:none !important}
+html body #viewApp#viewApp :is(input,select,textarea):focus{border-bottom:2px solid var(--es-forte) !important;box-shadow:none !important}
+/* botão principal: cheio, mas quase quadrado */
+html body #viewApp :is(.btn-primary,#addBtn){border-radius:3px !important;box-shadow:none !important}
+html body #viewApp .ctrlbar,html body #viewApp :is(.blueprint,.lanc-lista,.lanc-cats,.rp-destaque,.stats.resumo){border-radius:6px !important}
+html body #viewApp#viewApp #busca{border-bottom:0 !important;background:rgba(var(--fg-rgb),.05) !important;border-radius:4px !important}
+/* ===== BOTÕES IGUAIS AO MENU LATERAL (v179): sem borda, ícone + texto; fundo leve no escolhido e ao passar o mouse. Vale no app e nas janelas ===== */
+/*: sem borda, ícone + texto; fundo leve no escolhido e ao passar o mouse */
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf){--bt-fundo:rgba(var(--fg-rgb),.055);--bt-fundo-forte:rgba(var(--fg-rgb),.09)}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-secondary,.btn-ghost,#btnComparar,.btn-graf,.kc-importar,.btn-danger,.ctrlbar #ctrlShare,.ctrlbar #ctrlNew,.ctrlbar #ctrlJoin,.ctrlbar #ctrlManage,.ctrlbar #ctrlDel){
+  background:transparent !important;border:0 !important;border-radius:6px !important;box-shadow:none !important;padding:0 12px !important;min-height:40px !important;
+  color:var(--text) !important;font-weight:600 !important;font-size:14px !important;gap:10px !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-secondary,.btn-ghost,.ctrlbar .btn) svg{color:var(--vn-i3) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-secondary,.btn-ghost,.ctrlbar .btn):hover{background:var(--bt-fundo) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-secondary,.btn-ghost,.ctrlbar .btn):hover svg{color:var(--vn-gold) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) .ctrlbar #ctrlDel,html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) .ctrlbar #ctrlDel svg{color:var(--vn-neg) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) .ctrlbar #ctrlDel:hover{background:var(--vn-neg-bg) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-danger,#ctrlDel#ctrlDel),html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-danger,#ctrlDel#ctrlDel) svg{color:var(--vn-neg) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-danger,#ctrlDel#ctrlDel):hover{background:var(--vn-neg-bg) !important}
+html body .dlg-back#dlgConf#dlgConf #confYes#confYes.btn-danger{background:var(--vn-neg) !important;color:#fff !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) .ctrlbar .ct-acoes{gap:2px !important}
+/* abas: como o item do menu; a escolhida ganha fundo leve, texto forte e ícone dourado */
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-abas,.seg){background:transparent !important;border:0 !important;border-radius:0 !important;padding:0 !important;gap:2px !important;box-shadow:none !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba,.seg button,.chip){background:transparent !important;border:0 !important;border-radius:6px !important;box-shadow:none !important;
+  padding:8px 12px !important;margin:0 !important;color:var(--muted) !important;font-weight:600 !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba,.seg button,.chip):hover{background:var(--bt-fundo) !important;color:var(--text) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba,.seg button,.chip) svg{color:var(--vn-i3) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba[aria-selected="true"],.seg button[aria-pressed="true"],.chip[aria-pressed="true"]){background:var(--bt-fundo-forte) !important;color:var(--text) !important;font-weight:700 !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba[aria-selected="true"],.seg button[aria-pressed="true"],.chip[aria-pressed="true"]) svg{color:var(--vn-gold) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) .ctrlbar .ct-aba .ct-n{background:transparent !important;border:0 !important;color:var(--muted)}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-primary,#addBtn){border-radius:6px !important}
+
+/* ===== MARCA D'ÁGUA NO APP (v180): os 6 desenhos da capa, bem apagados, por cima dos painéis (não pega clique), em todas as abas ===== */
+#viewApp .app-marcas{position:fixed;inset:0;z-index:40;pointer-events:none;overflow:hidden}
+#viewApp .app-marcas svg{position:absolute;width:var(--t,220px);height:var(--t,220px);color:#0E1525;opacity:.045;transform:rotate(var(--r,0deg))}
+html[data-tema="escuro"] #viewApp .app-marcas svg{color:#fff;opacity:.04}
+#viewApp .app-marcas .m1{left:24%;top:6%;--r:-8deg;--t:200px}
+#viewApp .app-marcas .m2{right:3%;top:14%;--r:6deg;--t:260px}
+#viewApp .app-marcas .m3{left:36%;top:52%;--r:-4deg;--t:240px}
+#viewApp .app-marcas .m4{right:12%;bottom:4%;--r:8deg;--t:220px}
+#viewApp .app-marcas .m5{left:21%;bottom:-2%;--r:5deg;--t:190px}
+#viewApp .app-marcas .m6{right:34%;top:30%;--r:0deg;--t:170px}
+@media (max-width:900px){#viewApp .app-marcas svg{--t:150px !important}#viewApp .app-marcas .m1{left:-6%}#viewApp .app-marcas .m3{left:-10%}#viewApp .app-marcas .m5{left:50%}}
+#viewApp{isolation:isolate}
+
+/* ===== EXCLUIR EM MASSA E REPETIDOS (v181) ===== */
+.lanc-lista .lanc-hd{align-items:center !important}
+.lanc-lista #selOn{margin-left:auto}
+.lanc-lista.modo-sel #selOn{display:none !important}
+.sel-barra{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 16px;background:rgba(var(--fg-rgb),.045);position:sticky;top:56px;z-index:5}
+.sel-barra[hidden]{display:none}
+.sel-todos{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;cursor:pointer}
+.sel-info{font-size:13.5px;color:var(--muted)}
+.sel-bts{display:flex;gap:6px;margin-left:auto}
+.sel-barra input[type=checkbox],.sel-cx input{width:18px;height:18px;accent-color:#0E1525;cursor:pointer;margin:0}
+html[data-tema="escuro"] .sel-barra input[type=checkbox],html[data-tema="escuro"] .sel-cx input{accent-color:#FED13D}
+.sel-cx{display:inline-flex;align-items:center;margin-right:10px;vertical-align:-3px}
+.lanc-lista.modo-sel tr.vn-l.sel-on{background:rgba(var(--fg-rgb),.05)}
+.dup-tag{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:4px;font-size:11.5px;font-weight:700;color:#7A5B00;background:rgba(226,177,28,.18);vertical-align:1px;white-space:nowrap}
+html[data-tema="escuro"] .dup-tag{color:#FED13D;background:rgba(254,209,61,.14)}
+.dup-aviso{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-left:4px solid #E2B11C;background:rgba(226,177,28,.12);border-radius:4px}
+.dup-aviso b{font-size:15px}
+.dup-aviso span{font-size:13.5px;color:var(--muted)}
+.dup-aviso .dup-bts{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+@media (max-width:600px){.sel-bts{margin-left:0;width:100%}.sel-bts .btn{flex:1}.sel-barra{top:52px}}
+@media (max-width:900px){.lanc-lista.modo-sel .sel-cx{float:left;margin:3px 12px 0 0}.lanc-lista.modo-sel tr.vn-l td:nth-child(2)::after{content:"";display:block;clear:both}}
+
+/* ===== SELECIONADO EM AMARELO (v181): abas, Saída/Entrada, filtros e o item do menu lateral no amarelo do app ===== */
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba[aria-selected="true"],.seg button[aria-pressed="true"],.chip[aria-pressed="true"],.meta-abas button[aria-pressed="true"]),
+html body #viewApp#viewApp :is(.side-item.on,.side-item[aria-current="page"]){background:#FED13D !important;color:#0E1525 !important;box-shadow:none !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba[aria-selected="true"],.seg button[aria-pressed="true"],.chip[aria-pressed="true"],.meta-abas button[aria-pressed="true"]) :is(svg,.ct-n),
+html body #viewApp#viewApp :is(.side-item.on,.side-item[aria-current="page"]) svg{color:#0E1525 !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba[aria-selected="true"],.seg button[aria-pressed="true"],.chip[aria-pressed="true"]):hover{background:#F5C518 !important}
 </style>
 </head>
 <body>
@@ -2378,6 +2474,7 @@ html body #viewApp .ctrlbar .ct-acoes{-webkit-mask-image:none !important;mask-im
 
 <!-- ============ APP ============ -->
 <div id="viewApp" hidden>
+  <div class="app-marcas" aria-hidden="true"><svg class="m1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><svg class="m2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V5M16 20v-6M22 20H2"/></svg><svg class="m3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg><svg class="m4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5h15a2.5 2.5 0 0 1 2.5 2.5v8a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2z"/><path d="M3.5 7.5 15 3.5v4M16 14h2.5"/></svg><svg class="m5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><svg class="m6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></div>
 <div class="off-bar" id="offBar" role="status" aria-live="polite" hidden></div>
 <aside class="sidenav" aria-label="Navegação">
   <label class="side-ctrl"><img src="logo/logo-simbolo.svg" alt="" width="42" height="42"><span class="side-ctrl-tx"><b id="sideCtrlNome"></b><small id="sideCtrlInfo"></small></span><select id="sideCtrl" aria-label="Escolher controle"></select><svg class="side-ctrl-seta" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></label>
@@ -2611,6 +2708,15 @@ html body #viewApp .ctrlbar .ct-acoes{-webkit-mask-image:none !important;mask-im
         <h2 style="font-size:22px;text-transform:uppercase;">Lançamentos do mês</h2>
         <span class="by" id="filtroInfo" hidden style="margin:0;font-size:13px;">Mostrando só <b id="filtroNome" style="color:var(--text);"></b> · <button class="btn btn-ghost btn-sm" id="filtroLimpar" type="button" style="padding:8px 6px;margin:-8px 0;">limpar</button></span>
         <button class="btn btn-ghost" id="importLocal" hidden></button>
+        <button class="btn btn-ghost btn-sm" id="selOn" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m8 12 3 3 5-6"/></svg>Selecionar</button>
+      </div>
+      <div class="sel-barra" id="selBarra" hidden>
+        <label class="sel-todos"><input type="checkbox" id="selTodos"> Marcar todos</label>
+        <span class="sel-info" id="selInfo">Nenhum marcado</span>
+        <span class="sel-bts">
+          <button class="btn btn-ghost btn-sm" id="selCancelar" type="button">Cancelar</button>
+          <button class="btn btn-danger btn-sm" id="selExcluir" type="button" disabled><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/></svg>Excluir</button>
+        </span>
       </div>
       <div id="tableWrap" style="overflow-x:auto;">
         <table class="table">
@@ -3025,6 +3131,6 @@ html body #viewApp .ctrlbar .ct-acoes{-webkit-mask-image:none !important;mask-im
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="entender.js?v=6"></script>
-<script src="app.js?v=177"></script>
+<script src="app.js?v=181"></script>
 </body>
 </html>
