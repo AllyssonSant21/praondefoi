@@ -1597,6 +1597,17 @@ $('prev').onclick = () => shift(-1);
 $('next').onclick = () => shift(1);
 $('today').onclick = () => { const d = new Date(); state.y = d.getFullYear(); state.m = d.getMonth(); render(); refresh(); };
 $('rows').addEventListener('click', async e => {
+  if (state.sel){   // modo Selecionar: tocar na linha marca/desmarca
+    const cx = e.target.closest('[data-sel]');
+    const tr = e.target.closest('tr[data-abrir]');
+    const id = cx ? cx.dataset.sel : tr ? tr.dataset.abrir : null;
+    if (!id) return;
+    if (!cx){ const box = tr.querySelector('[data-sel]'); if (box) box.checked = !box.checked; }
+    const on = (cx || tr.querySelector('[data-sel]') || {}).checked;
+    if (on) state.sel.add(id); else state.sel.delete(id);
+    if (tr) tr.classList.toggle('sel-on', !!on);
+    return syncSel();
+  }
   const ed = e.target.closest('[data-edit]');
   if (ed) return openLancEdit(ed.dataset.edit);
   const b = e.target.closest('[data-del]');
@@ -1606,9 +1617,76 @@ $('rows').addEventListener('click', async e => {
   if (tr && !e.target.closest('a,button')) return openLancEdit(tr.dataset.abrir);
 });
 $('rows').addEventListener('keydown', e => {
+  if (state.sel) return;
   const tr = e.target.closest && e.target.closest('tr[data-abrir]');
   if (tr && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); openLancEdit(tr.dataset.abrir); }
 });
+/* ---------- repetidos e excluir em massa ----------
+   Repetido: mesmo tipo, mesmo valor e data com até 1 dia de diferença de outro lançamento lançado ANTES
+   (a descrição não conta: a leitura da IA escreve o nome diferente a cada vez). Nada é apagado sozinho:
+   a linha ganha "Repetido?" e, ao abrir, a pessoa diz se foi lançado duas vezes. "Não, é outro gasto"
+   fica guardado neste aparelho (pof-naodup-<controle>). */
+function naoDupLer(){ try { return new Set(JSON.parse(localStorage.getItem('pof-naodup-' + state.cid) || '[]')); } catch(e){ return new Set(); } }
+function naoDupGravar(id){ const s = naoDupLer(); s.add(id); try { localStorage.setItem('pof-naodup-' + state.cid, JSON.stringify([...s].slice(-500))); } catch(e){} }
+function repetidosDoMes(lista){
+  const nao = naoDupLer(), dias = d => Date.UTC(+d.slice(0,4), +d.slice(5,7) - 1, +d.slice(8,10)) / 864e5;
+  const ordem = new Map(state.entries.map((x, i) => [x.id, i]));   // vem do banco do mais novo para o mais antigo
+  const mais_antigo = (a, b) => a.date < b.date || (a.date === b.date && ordem.get(a.id) > ordem.get(b.id));
+  const res = {};
+  for (const e of lista){
+    if (e.pend || nao.has(e.id)) continue;
+    const o = lista.find(x => x !== e && !x.pend && x.type === e.type && Math.abs(x.amount - e.amount) < 0.005
+      && Math.abs(dias(x.date) - dias(e.date)) <= 1 && mais_antigo(x, e));
+    if (o) res[e.id] = o;
+  }
+  return res;
+}
+function syncSel(){
+  const on = !!state.sel;
+  document.querySelector('.lanc-lista').classList.toggle('modo-sel', on);
+  $('selBarra').hidden = !on;
+  if (!on) return;
+  const vis = state.shownSel || [];
+  for (const id of [...state.sel]) if (!vis.includes(id)) state.sel.delete(id);
+  const marc = state.entries.filter(x => state.sel.has(x.id));
+  const tot = marc.reduce((s, x) => s + (x.type === 'inc' ? x.amount : -x.amount), 0);
+  $('selInfo').textContent = marc.length ? `${plural(marc.length, 'marcado')} · ${tot < 0 ? '−' : '+'} ${brl(Math.abs(tot))}` : 'Toque nos lançamentos para marcar';
+  $('selTodos').checked = vis.length > 0 && marc.length === vis.length;
+  $('selTodos').indeterminate = marc.length > 0 && marc.length < vis.length;
+  $('selExcluir').disabled = !marc.length;
+  $('selExcluir').lastChild.textContent = marc.length ? `Excluir ${marc.length}` : 'Excluir';
+}
+$('selOn').onclick = () => { state.sel = new Set(); render(); };
+$('selCancelar').onclick = () => { state.sel = null; render(); };
+$('selTodos').onchange = e => { state.sel = new Set(e.target.checked ? (state.shownSel || []) : []); render(); };
+$('selExcluir').onclick = async () => {
+  const ids = [...(state.sel || [])]; if (!ids.length) return;
+  // meta e investimento não saem por aqui (o dinheiro ficaria contado lá); conta e fatura voltam a ficar em aberto
+  const presos = new Set();
+  for (let i = 0; i < ids.length; i += 100){
+    const parte = ids.slice(i, i + 100);
+    const [mm, im] = await Promise.all([
+      sb.from('meta_movs').select('lancamento_id').in('lancamento_id', parte),
+      sb.from('inv_movs').select('lancamento_id').in('lancamento_id', parte)]);
+    [mm, im].forEach(r => (r.data || []).forEach(x => presos.add(x.lancamento_id)));
+  }
+  const vai = ids.filter(id => !presos.has(id));
+  if (!vai.length) return toast('Os lançamentos marcados vieram de Metas ou Investimentos. Desfaça o movimento por lá.');
+  const tot = state.entries.filter(x => vai.includes(x.id)).reduce((s, x) => s + x.amount, 0);
+  if (!await confirmar(`Excluir ${plural(vai.length, 'lançamento')}?\n\nSomam ${brl(tot)}. Não dá para desfazer.${presos.size ? `\n\n${plural(presos.size, 'lançamento')} de Metas ou Investimentos ${presos.size > 1 ? 'ficam' : 'fica'} de fora (desfaça por lá).` : ''}`)) return;
+  $('selExcluir').disabled = true;
+  let apagados = 0, falhou = false;
+  for (let i = 0; i < vai.length; i += 100){
+    const { error, count } = await sb.from('lancamentos').delete({ count: 'exact' }).in('id', vai.slice(i, i + 100));
+    if (error){ falhou = true; break; }
+    apagados += count || 0;
+  }
+  state.sel = null;
+  toast(falhou ? `Excluídos ${apagados}. Alguns não puderam ser excluídos; tente de novo.` : (apagados === 1 ? '1 lançamento excluído.' : `${apagados} lançamentos excluídos.`), !falhou);
+  await refresh();
+  if (state.contas.length && await loadContas()) renderContas();
+};
+
 async function excluirLanc(id){
   const ent = state.entries.find(x => x.id === id);
   if (ent && ent.pend){   // ainda não foi enviado: só tira da fila deste celular
@@ -1659,7 +1737,14 @@ async function openLancEdit(id){
   const v = await vinculoDoLanc(id);
   if (v) return toast(`${v} Para mudar, ${v.includes('meta') ? 'desfaça o movimento na aba Metas' : v.includes('investimento') ? 'desfaça o movimento na aba Investimentos' : v.includes('fatura') ? 'desfaça o pagamento na aba Cartões' : 'desfaça o pagamento na aba Contas a pagar'}.`);
   const tipoBtn = (t, lab) => `<button type="button" data-letipo="${t}" aria-pressed="${ent.type === t}">${lab}</button>`;
-  openDlg2('Editar lançamento', ent.desc, `
+  const rep = repetidosDoMes(state.entries.filter(x => x.date.slice(0, 7) === ent.date.slice(0, 7)))[id];
+  const [ry, rm, rd] = rep ? rep.date.split('-') : [];
+  openDlg2('Editar lançamento', ent.desc, `${rep ? `
+    <div class="dup-aviso" role="note">
+      <b>Parece repetido</b>
+      <span>Já existe "${esc(rep.desc)}" de ${rd}/${rm}/${ry} com o mesmo valor (${rep.type === 'inc' ? '+' : '−'} ${brl(rep.amount)}), lançado antes. Foi lançado duas vezes?</span>
+      <span class="dup-bts"><button class="btn btn-danger btn-sm" type="button" data-act="dupSim">Sim, excluir este</button><button class="btn btn-secondary btn-sm" type="button" data-act="dupNao">Não, é outro gasto</button></span>
+    </div>` : ''}
     <div class="seg" id="leTipo" role="group" aria-label="Tipo" style="align-self:flex-start;">${tipoBtn('exp','Saída')}${tipoBtn('inc','Entrada')}</div>
     <div class="field"><label for="leDesc">Descrição</label><input class="input" id="leDesc" maxlength="200" autocomplete="off" value="${esc(ent.desc)}"></div>
     <div class="grid2">
@@ -1680,7 +1765,8 @@ $('dlg2Body').addEventListener('click', async e => {
   if (dlg2.tipo !== 'lancEdit') return;
   const t = e.target.closest('[data-letipo]');
   if (t){ dlg2.letipo = t.dataset.letipo; document.querySelectorAll('#leTipo [data-letipo]').forEach(b => b.setAttribute('aria-pressed', String(b === t))); leCats(); return; }
-  if (e.target.closest('[data-act="leExcluir"]')){ const id = dlg2.id; closeDlg2(); return excluirLanc(id); }
+  if (e.target.closest('[data-act="leExcluir"],[data-act="dupSim"]')){ const id = dlg2.id; closeDlg2(); return excluirLanc(id); }
+  if (e.target.closest('[data-act="dupNao"]')){ naoDupGravar(dlg2.id); const box = document.querySelector('.dup-aviso'); if (box) box.remove(); toast('Certo, não é repetido.', true); return render(); }
   const b = e.target.closest('[data-act="leSalvar"]'); if (!b) return;
   const desc = $('leDesc').value.trim(), valor = parseAmount($('leValor').value), data = $('leData').value;
   if (!desc) return toast('Escreva uma descrição.');
@@ -1926,20 +2012,23 @@ function render(){
   $('empty').textContent = busca ? `Nada encontrado para “${state.busca.trim()}” neste mês.` : fc ? `Nenhum gasto em ${rotuloCat(fc)} neste mês.` : !f ? 'Nenhum lançamento neste mês. Use o formulário acima para adicionar o primeiro.'
     : f === 'inc' ? 'Nenhuma entrada neste mês.' : 'Nenhuma saída neste mês.';
   let diaAnt = '';
+  const dups = repetidosDoMes(month);
+  state.shownSel = shown.filter(e => currentUser && e.uid === currentUser.id && !e.pend).map(e => e.id);
   $('rows').innerHTML = shown.map(e => {
     const mine = currentUser && e.uid === currentUser.id;
     const abre = mine && !e.pend;   // tocar na linha abre editar (e lá dentro, excluir)
     const cab = e.date !== diaAnt ? (diaAnt = e.date, `<tr class="vn-dia"><td colspan="5">${diaRotulo(e.date)}</td></tr>`) : '';
     return cab + `
-    <tr class="vn-l"${abre ? ` data-abrir="${esc(e.id)}" tabindex="0" aria-label="Editar ${esc(e.desc)}"` : ''}>
+    <tr class="vn-l${state.sel && state.sel.has(e.id) ? ' sel-on' : ''}"${abre ? ` data-abrir="${esc(e.id)}" tabindex="0" aria-label="Editar ${esc(e.desc)}"` : ''}>
       <td class="vn-d">${Number(e.date.slice(8,10))} ${MES_ABR[Number(e.date.slice(5,7)) - 1]}</td>
-      <td><span class="ldesc">${(pc => pc ? `${esc(pc.nome)} ${parcelaTag(pc.n, pc.tot)}` : esc(e.desc))(parcelaDoNome(e.desc))}</span>${origemSelo(e, 'd')}${shared ? `<div class="by">por ${esc(nameOf(e.uid))}</div>` : ''}<div class="lmeta">${catHtml(e.cat)}${shared ? ` · ${mine ? 'você' : esc(nameOf(e.uid))}` : ''}${origemSelo(e, 'm')}</div></td>
+      <td>${state.sel && abre ? `<label class="sel-cx"><input type="checkbox" data-sel="${esc(e.id)}"${state.sel.has(e.id) ? ' checked' : ''} aria-label="Marcar ${esc(e.desc)}"></label>` : ''}<span class="ldesc">${(pc => pc ? `${esc(pc.nome)} ${parcelaTag(pc.n, pc.tot)}` : esc(e.desc))(parcelaDoNome(e.desc))}</span>${dups[e.id] ? '<span class="dup-tag" title="Mesmo valor e data de outro lançamento. Abra para conferir.">Repetido?</span>' : ''}${origemSelo(e, 'd')}${shared ? `<div class="by">por ${esc(nameOf(e.uid))}</div>` : ''}<div class="lmeta">${catHtml(e.cat)}${shared ? ` · ${mine ? 'você' : esc(nameOf(e.uid))}` : ''}${origemSelo(e, 'm')}</div></td>
       <td>${catHtml(e.cat)}</td>
       <td class="${e.type === 'inc' ? 'vn-in' : 'vn-out'}" style="text-align:right;white-space:nowrap;">${e.type === 'inc' ? '+' : '−'}${brl(e.amount)}</td>
       <td style="text-align:right;white-space:nowrap;">${e.pend ? `<span class="pend-tag" title="Será enviado quando a internet voltar">⏳ aguardando</span><button class="btn btn-ghost btn-icon" data-del="${esc(e.id)}" style="color:var(--muted);" aria-label="Excluir ${esc(e.desc)}"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>` : ''}</td>
     </tr>`;
   }).join('');
 
+  syncSel();
   // "Guardado: …" (dinheiro que foi para uma meta) não é gasto: fica fora do ranking e aparece separado
   const guardadoMeta = e => e.cat === 'Metas' && /^Guardado: /.test(e.desc);
   const gastos = expList.filter(e => !guardadoMeta(e));
