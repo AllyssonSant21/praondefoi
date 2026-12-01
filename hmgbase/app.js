@@ -6598,9 +6598,3 @@ $('dlg2Body').addEventListener('click', async e => {
   }
 });
 
-// visual novo: botão "Lançar" do celular leva ao formulário de novo lançamento
-$('vnLancar').addEventListener('click', () => {
-  const f = $('lancForm'); if (!f) return;
-  f.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-  setTimeout(() => { try { $('desc').focus({ preventScroll: true }); } catch(e){} }, 350);
-});
