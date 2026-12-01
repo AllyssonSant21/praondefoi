@@ -1725,6 +1725,32 @@ $('ctrlJoin').onclick = async () => {
   const c = current(); toast(`Você entrou em "${c ? c.nome : 'controle'}".`);
 };
 $('ctrlManage').onclick = () => openManage();
+$('ctrlAbas').addEventListener('click', e => {
+  const b = e.target.closest('[data-ct]'); if (!b || b.dataset.ct === state.cid) return;
+  $('ctrlSelect').value = b.dataset.ct; $('ctrlSelect').dispatchEvent(new Event('change'));
+});
+$('ctrlAbas').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const bs = [...$('ctrlAbas').querySelectorAll('[data-ct]')], i = bs.indexOf(document.activeElement);
+  if (i < 0) return; e.preventDefault();
+  bs[(i + (e.key === 'ArrowRight' ? 1 : -1) + bs.length) % bs.length].focus();
+});
+// Excluir (dono) ou Sair (participante) do controle aberto
+$('ctrlDel').onclick = async () => {
+  const c = current(); if (!c || c.pessoal) return;
+  const ex = c.sou_dono;
+  const ok = ex ? await confirmar(`Excluir o controle "${c.nome}"?\n\nTodos os lançamentos, contas, cartões e metas dele serão apagados para todo mundo. Não dá para desfazer.`)
+                : await confirmar(`Sair de "${c.nome}"?\n\nOs lançamentos que você fez continuam no controle.`);
+  if (!ok) return;
+  $('ctrlDel').disabled = true;
+  const res = await sb.rpc(ex ? 'excluir_controle' : 'sair_controle', { cid: c.id });
+  $('ctrlDel').disabled = false;
+  if (res.error) return toast(rpcMsg(res.error));
+  state.cid = null; try { localStorage.removeItem(ctrlKey()); } catch(err){}
+  toast(ex ? 'Controle excluído.' : `Você saiu de "${c.nome}".`);
+  state.entries = []; state.members = []; state.contas = []; state.pags = []; state.partes = {}; state.cmeses = {}; state.metas = []; state.metaMovs = []; state.invs = []; state.invMovs = [];
+  await loadControles(); await loadMembers(); await refresh();
+};
 
 $('invites').addEventListener('click', async e => {
   const b = e.target.closest('[data-inv]');
@@ -1823,6 +1849,14 @@ function renderCtrlBar(){
     `<option value="${esc(x.id)}"${x.id === state.cid ? ' selected' : ''}>${esc(x.nome)}${x.pessoal ? ' (pessoal)' : ''}</option>`).join('');
   $('ctrlManage').hidden = !c || c.pessoal;
   $('ctrlShare').hidden = !c || !c.pessoal;
+  // abas para trocar de controle (computador e celular)
+  const icPes = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
+  const icGrp = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></svg>';
+  $('ctrlAbas').innerHTML = state.controles.map(x =>
+    `<button class="ct-aba" type="button" role="tab" data-ct="${esc(x.id)}" aria-selected="${x.id === state.cid}" title="${esc(x.nome)}${x.pessoal ? ' · só você vê' : ` · ${plural(x.participantes,'pessoa')}`}">${x.pessoal ? icPes : icGrp}${esc(x.nome)}${!x.pessoal && x.participantes > 1 ? `<span class="ct-n">${x.participantes}</span>` : ''}</button>`).join('');
+  $('ctrlDel').hidden = !c || c.pessoal;
+  $('ctrlDelTxt').textContent = c && c.sou_dono ? 'Excluir' : 'Sair';
+  $('ctrlDel').title = c && c.sou_dono ? 'Excluir este controle' : 'Sair deste controle';
   $('ctrlInfo').textContent = !c ? '' : c.pessoal
     ? 'Só você vê'
     : `Compartilhado · ${plural(c.participantes,'pessoa')}${c.sou_dono ? ' · você é o dono' : ''}`;
