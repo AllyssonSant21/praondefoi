@@ -2296,6 +2296,35 @@ html[data-tema="escuro"] #viewApp .app-marcas svg{color:#fff;opacity:.04}
 #viewApp .app-marcas .m6{right:34%;top:30%;--r:0deg;--t:170px}
 @media (max-width:900px){#viewApp .app-marcas svg{--t:150px !important}#viewApp .app-marcas .m1{left:-6%}#viewApp .app-marcas .m3{left:-10%}#viewApp .app-marcas .m5{left:50%}}
 #viewApp{isolation:isolate}
+
+/* ===== EXCLUIR EM MASSA E REPETIDOS (v181) ===== */
+.lanc-lista .lanc-hd{align-items:center !important}
+.lanc-lista #selOn{margin-left:auto}
+.lanc-lista.modo-sel #selOn{display:none !important}
+.sel-barra{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 16px;background:rgba(var(--fg-rgb),.045);position:sticky;top:56px;z-index:5}
+.sel-barra[hidden]{display:none}
+.sel-todos{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;cursor:pointer}
+.sel-info{font-size:13.5px;color:var(--muted)}
+.sel-bts{display:flex;gap:6px;margin-left:auto}
+.sel-barra input[type=checkbox],.sel-cx input{width:18px;height:18px;accent-color:#0E1525;cursor:pointer;margin:0}
+html[data-tema="escuro"] .sel-barra input[type=checkbox],html[data-tema="escuro"] .sel-cx input{accent-color:#FED13D}
+.sel-cx{display:inline-flex;align-items:center;margin-right:10px;vertical-align:-3px}
+.lanc-lista.modo-sel tr.vn-l.sel-on{background:rgba(var(--fg-rgb),.05)}
+.dup-tag{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:4px;font-size:11.5px;font-weight:700;color:#7A5B00;background:rgba(226,177,28,.18);vertical-align:1px;white-space:nowrap}
+html[data-tema="escuro"] .dup-tag{color:#FED13D;background:rgba(254,209,61,.14)}
+.dup-aviso{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-left:4px solid #E2B11C;background:rgba(226,177,28,.12);border-radius:4px}
+.dup-aviso b{font-size:15px}
+.dup-aviso span{font-size:13.5px;color:var(--muted)}
+.dup-aviso .dup-bts{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+@media (max-width:600px){.sel-bts{margin-left:0;width:100%}.sel-bts .btn{flex:1}.sel-barra{top:52px}}
+@media (max-width:900px){.lanc-lista.modo-sel .sel-cx{float:left;margin:3px 12px 0 0}.lanc-lista.modo-sel tr.vn-l td:nth-child(2)::after{content:"";display:block;clear:both}}
+
+/* ===== SELECIONADO EM AMARELO (v181): abas, Saída/Entrada, filtros e o item do menu lateral no amarelo do app ===== */
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba[aria-selected="true"],.seg button[aria-pressed="true"],.chip[aria-pressed="true"],.meta-abas button[aria-pressed="true"]),
+html body #viewApp#viewApp :is(.side-item.on,.side-item[aria-current="page"]){background:#FED13D !important;color:#0E1525 !important;box-shadow:none !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba[aria-selected="true"],.seg button[aria-pressed="true"],.chip[aria-pressed="true"],.meta-abas button[aria-pressed="true"]) :is(svg,.ct-n),
+html body #viewApp#viewApp :is(.side-item.on,.side-item[aria-current="page"]) svg{color:#0E1525 !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba[aria-selected="true"],.seg button[aria-pressed="true"],.chip[aria-pressed="true"]):hover{background:#F5C518 !important}
 </style>
 </head>
 <body>
@@ -2701,6 +2730,15 @@ html[data-tema="escuro"] #viewApp .app-marcas svg{color:#fff;opacity:.04}
         <h2 style="font-size:22px;text-transform:uppercase;">Lançamentos do mês</h2>
         <span class="by" id="filtroInfo" hidden style="margin:0;font-size:13px;">Mostrando só <b id="filtroNome" style="color:var(--text);"></b> · <button class="btn btn-ghost btn-sm" id="filtroLimpar" type="button" style="padding:8px 6px;margin:-8px 0;">limpar</button></span>
         <button class="btn btn-ghost" id="importLocal" hidden></button>
+        <button class="btn btn-ghost btn-sm" id="selOn" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m8 12 3 3 5-6"/></svg>Selecionar</button>
+      </div>
+      <div class="sel-barra" id="selBarra" hidden>
+        <label class="sel-todos"><input type="checkbox" id="selTodos"> Marcar todos</label>
+        <span class="sel-info" id="selInfo">Nenhum marcado</span>
+        <span class="sel-bts">
+          <button class="btn btn-ghost btn-sm" id="selCancelar" type="button">Cancelar</button>
+          <button class="btn btn-danger btn-sm" id="selExcluir" type="button" disabled><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/></svg>Excluir</button>
+        </span>
       </div>
       <div id="tableWrap" style="overflow-x:auto;">
         <table class="table">
@@ -3116,6 +3154,6 @@ html[data-tema="escuro"] #viewApp .app-marcas svg{color:#fff;opacity:.04}
 <div class="hmg-tag">Versão de teste (HMG)</div>
 
 <script src="entender.js?v=6"></script>
-<script src="app.js?v=180"></script>
+<script src="app.js?v=181"></script>
 </body>
 </html>
