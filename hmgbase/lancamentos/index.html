@@ -2258,6 +2258,44 @@ html body #viewApp#viewApp :is(input,select,textarea):focus{border-bottom:2px so
 html body #viewApp :is(.btn-primary,#addBtn){border-radius:3px !important;box-shadow:none !important}
 html body #viewApp .ctrlbar,html body #viewApp :is(.blueprint,.lanc-lista,.lanc-cats,.rp-destaque,.stats.resumo){border-radius:6px !important}
 html body #viewApp#viewApp #busca{border-bottom:0 !important;background:rgba(var(--fg-rgb),.05) !important;border-radius:4px !important}
+/* ===== BOTÕES IGUAIS AO MENU LATERAL (v179): sem borda, ícone + texto; fundo leve no escolhido e ao passar o mouse. Vale no app e nas janelas ===== */
+/*: sem borda, ícone + texto; fundo leve no escolhido e ao passar o mouse */
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf){--bt-fundo:rgba(var(--fg-rgb),.055);--bt-fundo-forte:rgba(var(--fg-rgb),.09)}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-secondary,.btn-ghost,#btnComparar,.btn-graf,.kc-importar,.btn-danger,.ctrlbar #ctrlShare,.ctrlbar #ctrlNew,.ctrlbar #ctrlJoin,.ctrlbar #ctrlManage,.ctrlbar #ctrlDel){
+  background:transparent !important;border:0 !important;border-radius:6px !important;box-shadow:none !important;padding:0 12px !important;min-height:40px !important;
+  color:var(--text) !important;font-weight:600 !important;font-size:14px !important;gap:10px !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-secondary,.btn-ghost,.ctrlbar .btn) svg{color:var(--vn-i3) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-secondary,.btn-ghost,.ctrlbar .btn):hover{background:var(--bt-fundo) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-secondary,.btn-ghost,.ctrlbar .btn):hover svg{color:var(--vn-gold) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) .ctrlbar #ctrlDel,html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) .ctrlbar #ctrlDel svg{color:var(--vn-neg) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) .ctrlbar #ctrlDel:hover{background:var(--vn-neg-bg) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-danger,#ctrlDel#ctrlDel),html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-danger,#ctrlDel#ctrlDel) svg{color:var(--vn-neg) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-danger,#ctrlDel#ctrlDel):hover{background:var(--vn-neg-bg) !important}
+html body .dlg-back#dlgConf#dlgConf #confYes#confYes.btn-danger{background:var(--vn-neg) !important;color:#fff !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) .ctrlbar .ct-acoes{gap:2px !important}
+/* abas: como o item do menu; a escolhida ganha fundo leve, texto forte e ícone dourado */
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-abas,.seg){background:transparent !important;border:0 !important;border-radius:0 !important;padding:0 !important;gap:2px !important;box-shadow:none !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba,.seg button,.chip){background:transparent !important;border:0 !important;border-radius:6px !important;box-shadow:none !important;
+  padding:8px 12px !important;margin:0 !important;color:var(--muted) !important;font-weight:600 !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba,.seg button,.chip):hover{background:var(--bt-fundo) !important;color:var(--text) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba,.seg button,.chip) svg{color:var(--vn-i3) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba[aria-selected="true"],.seg button[aria-pressed="true"],.chip[aria-pressed="true"]){background:var(--bt-fundo-forte) !important;color:var(--text) !important;font-weight:700 !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.ctrlbar .ct-aba[aria-selected="true"],.seg button[aria-pressed="true"],.chip[aria-pressed="true"]) svg{color:var(--vn-gold) !important}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) .ctrlbar .ct-aba .ct-n{background:transparent !important;border:0 !important;color:var(--muted)}
+html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :is(.btn-primary,#addBtn){border-radius:6px !important}
+
+/* ===== MARCA D'ÁGUA NO FUNDO DO APP (v179): os 6 desenhos da capa, bem apagados, atrás dos painéis, em todas as abas ===== */
+#viewApp .app-marcas{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+#viewApp .app-marcas svg{position:absolute;width:var(--t,220px);height:var(--t,220px);color:#0E1525;opacity:.05;transform:rotate(var(--r,0deg))}
+html[data-tema="escuro"] #viewApp .app-marcas svg{color:#fff;opacity:.045}
+#viewApp .app-marcas .m1{left:24%;top:6%;--r:-8deg;--t:200px}
+#viewApp .app-marcas .m2{right:3%;top:14%;--r:6deg;--t:260px}
+#viewApp .app-marcas .m3{left:36%;top:52%;--r:-4deg;--t:240px}
+#viewApp .app-marcas .m4{right:12%;bottom:4%;--r:8deg;--t:220px}
+#viewApp .app-marcas .m5{left:21%;bottom:-2%;--r:5deg;--t:190px}
+#viewApp .app-marcas .m6{right:34%;top:30%;--r:0deg;--t:170px}
+@media (max-width:900px){#viewApp .app-marcas svg{--t:150px !important}#viewApp .app-marcas .m1{left:-6%}#viewApp .app-marcas .m3{left:-10%}#viewApp .app-marcas .m5{left:50%}}
+#viewApp{isolation:isolate}
 </style>
 </head>
 <body>
@@ -2429,6 +2467,7 @@ html body #viewApp#viewApp #busca{border-bottom:0 !important;background:rgba(var
 
 <!-- ============ APP ============ -->
 <div id="viewApp" hidden>
+  <div class="app-marcas" aria-hidden="true"><svg class="m1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><svg class="m2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V5M16 20v-6M22 20H2"/></svg><svg class="m3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg><svg class="m4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5h15a2.5 2.5 0 0 1 2.5 2.5v8a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2z"/><path d="M3.5 7.5 15 3.5v4M16 14h2.5"/></svg><svg class="m5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><svg class="m6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></div>
 <div class="off-bar" id="offBar" role="status" aria-live="polite" hidden></div>
 <aside class="sidenav" aria-label="Navegação">
   <label class="side-ctrl"><img src="../logo/logo-simbolo.svg" alt="" width="42" height="42"><span class="side-ctrl-tx"><b id="sideCtrlNome"></b><small id="sideCtrlInfo"></small></span><select id="sideCtrl" aria-label="Escolher controle"></select><svg class="side-ctrl-seta" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></label>
@@ -3077,6 +3116,6 @@ html body #viewApp#viewApp #busca{border-bottom:0 !important;background:rgba(var
 <div class="hmg-tag">Versão de teste (HMG)</div>
 
 <script src="entender.js?v=6"></script>
-<script src="app.js?v=178"></script>
+<script src="app.js?v=179"></script>
 </body>
 </html>
