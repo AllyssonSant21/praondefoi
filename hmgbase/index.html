@@ -2333,6 +2333,38 @@ html body :is(#viewApp#viewApp,.dlg-back#dlg,.dlg-back#dlg2,.dlg-back#dlgConf) :
 .rp-conta input{width:18px;height:18px;margin:1px 0 0;accent-color:#0E1525;flex:none}
 html[data-tema="escuro"] .rp-conta input{accent-color:#FED13D}
 .rp-conta small{color:var(--muted)}
+/* ===== GERAL NO PADRÃO + TOQUES DE AMARELO (v185) ===== */
+/* Geral: as caixas soltas viram uma faixa só, com divisões (igual às outras abas) */
+html body #viewApp#viewApp :is(#inicio,#inicio2){gap:0 !important;background:var(--surface) !important;border:1px solid var(--vn-rule) !important;border-radius:8px !important;overflow:hidden}
+html body #viewApp#viewApp :is(#inicio,#inicio2)>.in-c{border:0 !important;border-radius:0 !important;box-shadow:none !important;background:transparent !important;border-right:1px solid var(--vn-rule) !important;min-height:118px;padding:16px 18px !important}
+html body #viewApp#viewApp :is(#inicio,#inicio2)>.in-c:last-child{border-right:0 !important}
+html body #viewApp#viewApp :is(#inicio,#inicio2)>button.in-c:hover{background:rgba(var(--fg-rgb),.03) !important}
+/* ícones de linha em dourado, sem o quadradinho preto */
+html body #viewApp#viewApp .in-ic{background:transparent !important;width:auto !important;height:auto !important;color:var(--vn-gold) !important;border:0 !important}
+html body #viewApp#viewApp .in-ic svg{width:17px;height:17px;color:var(--vn-gold) !important}
+html body #viewApp#viewApp .in-ch{gap:8px !important}
+/* saldo na cor normal (o amarelo fica na barrinha), barra de progresso em amarelo */
+html body #viewApp#viewApp .in-c.in-am .in-n.in-xl:not(.neg){color:var(--text) !important}
+html body #viewApp#viewApp .in-barra{background:rgba(var(--fg-rgb),.07) !important;height:5px !important;border-radius:3px !important}
+html body #viewApp#viewApp .in-barra i{background:#E2B11C !important}
+html[data-tema="escuro"] body #viewApp#viewApp .in-barra i{background:#FED13D !important}
+/* "Seu mês": título normal com marquinha amarela (sem letra de máquina nem linha) */
+html body #viewApp#viewApp .in-sec{font:700 15px "Libre Franklin",system-ui,sans-serif !important;letter-spacing:0 !important;text-transform:none !important;color:var(--text) !important;margin:14px 0 2px !important;gap:0 !important}
+html body #viewApp#viewApp .in-sec::after{display:none !important}
+@media (max-width:900px){
+  html body #viewApp#viewApp #inicio>.in-c{border-right:0 !important;border-bottom:1px solid var(--vn-rule) !important}
+  html body #viewApp#viewApp #inicio>.in-c:last-child{border-bottom:0 !important}
+  html body #viewApp#viewApp #inicio2>.in-c:nth-child(2n){border-right:0 !important}
+  html body #viewApp#viewApp #inicio2>.in-c:nth-child(-n+2){border-bottom:1px solid var(--vn-rule) !important}
+}
+/* TOQUES DE AMARELO EM TODAS AS ABAS */
+/* número principal de cada faixa: barrinha amarela à esquerda */
+html body #viewApp#viewApp :is(.stats.resumo>.stat:first-child,#inSaldoCard){box-shadow:inset 4px 0 0 #FED13D !important}
+html body #viewApp#viewApp #inicio>#inSaldoCard.in-c{box-shadow:inset 4px 0 0 #FED13D !important}
+/* títulos dos painéis e "Seu mês": marquinha amarela antes */
+html body #viewApp#viewApp :is(.wrap h2,.in-sec,#rpDestaque .rp-d-tx>b)::before{content:"";display:inline-block;width:4px;height:.95em;background:#FED13D;border-radius:2px;margin-right:10px;vertical-align:-2px}
+/* "+" dos botões principais em amarelo (no claro; no escuro o botão já é amarelo) */
+html:not([data-tema="escuro"]) body #viewApp#viewApp :is(.btn-primary,#addBtn) svg{color:#FED13D !important}
 </style>
 </head>
 <body>
@@ -3162,6 +3194,6 @@ html[data-tema="escuro"] .rp-conta input{accent-color:#FED13D}
 <div class="hmg-tag">Versão de teste (HMG)</div>
 
 <script src="entender.js?v=6"></script>
-<script src="app.js?v=184"></script>
+<script src="app.js?v=185"></script>
 </body>
 </html>
