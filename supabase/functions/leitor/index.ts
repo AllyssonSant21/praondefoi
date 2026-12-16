@@ -695,6 +695,7 @@ const iaFaturaInstrucoes = (hoje: string, cats: { exp: string[]; inc: string[] }
   '- parcela_atual e parcelas_total: quando a linha indica parcela ("PARC 03/10", "3/10", "Parcela 3 de 10"), 3 e 10. Compra à vista: 1 e 1.',
   '- valor: o valor DESSA linha na fatura (o valor da parcela), número positivo com ponto decimal.',
   '- data: a data da compra na linha, AAAA-MM-DD. Se a fatura só tem dia/mês, use o ano que deixa a data no passado mais próximo de hoje.',
+  '- Se a data da linha estiver incompleta, cortada ou com símbolos estranhos (ex.: "01/ %11", "05/??"), use o dia que dá para ler e o mês/ano da própria fatura (mês de referência ou de fechamento); só se não der para saber nada, use a data de fechamento da fatura.',
   `- categoria: uma destas: ${cats.exp.join(', ')}. Na dúvida, Outros.`,
   '- Não liste totais, limites, saldo anterior, resumo, encargos futuros nem a linha "total da fatura".',
   '- Nunca escreva número de cartão, CPF ou nome do titular.',
