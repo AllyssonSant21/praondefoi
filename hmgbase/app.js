@@ -4590,7 +4590,82 @@ function openMeusCartoes(){
       </div>`).join('') : '<p class="hint" style="margin:6px 0;">Nenhum cartão ainda.</p>'}</div>
     <button class="btn btn-primary" type="button" data-kc-novo style="min-height:44px;">+ Novo cartão</button>`, { tipo: 'kcmeus' });
 }
-function openCompra(id, nParc){
+/* ---------- compras de uma importação de fatura (lote) ----------
+   Mesmo formato da tela de importar: resumo + tabela com todas as compras; editar ou excluir uma, marcar várias
+   e excluir, ou excluir tudo. Editar abre a compra e, ao salvar/excluir, volta para esta lista. */
+const lt = { lote: null, sel: new Set() };
+function openLote(lote){
+  if (lt.lote !== lote) lt.sel = new Set();
+  lt.lote = lote;
+  const itens = (state.compras || []).filter(x => x.lote === lote).sort((a, b) => a.data.localeCompare(b.data) || a.descricao.localeCompare(b.descricao));
+  if (!itens.length){ closeDlg2(); return toast('Essa importação não tem mais compras.'); }
+  const k = findCartao(itens[0].cartao_id);
+  for (const id of [...lt.sel]) if (!itens.some(x => x.id === id)) lt.sel.delete(id);
+  const podem = itens.filter(podeCompra);
+  const tot = r2(itens.reduce((s, x) => s + Number(x.valor), 0));
+  const marc = itens.filter(x => lt.sel.has(x.id));
+  const ic = { ed: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    del: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>' };
+  const linha = x => {
+    const pode = podeCompra(x), par = x.parcelas > 1, apagadas = (x.pular || []).length;
+    return `<tr class="${lt.sel.has(x.id) ? '' : 'off'}">
+      <td class="lt-cb">${pode ? `<input type="checkbox" data-lt-sel="${esc(x.id)}" ${lt.sel.has(x.id) ? 'checked' : ''} aria-label="Marcar ${esc(x.descricao)}">` : ''}</td>
+      <td class="fi-dt">${esc(dvDia(x.data))}</td>
+      <td class="lt-desc">${esc(x.descricao)}<small class="fi-dt2">${esc(dvDia(x.data))}</small><small>${esc(rotuloCat(x.categoria))}${apagadas ? ` · ${apagadas === 1 ? '1 parcela excluída' : `${apagadas} parcelas excluídas`}` : ''}</small></td>
+      <td class="lt-tipo">${par ? `<span class="fi-tag par">${x.parcelas}x de ${brl(valorParcela(x, 1))}</span>` : '<span class="fi-tag">À vista</span>'}</td>
+      <td class="v lt-val">${brl(Number(x.valor))}</td>
+      <td class="lt-acoes">${pode ? `<button class="btn btn-ghost btn-icon" type="button" data-lt-edit="${esc(x.id)}" aria-label="Editar ${esc(x.descricao)}">${ic.ed}</button><button class="btn btn-ghost btn-icon lt-del" type="button" data-lt-del="${esc(x.id)}" aria-label="Excluir ${esc(x.descricao)}">${ic.del}</button>` : ''}</td></tr>`;
+  };
+  openDlg2(`Cartão ${k ? k.nome : ''}`, 'Fatura importada', `
+    <div class="fi-res">
+      <div><small>Compras</small><b>${itens.length}</b></div><div><small>Parceladas</small><b>${itens.filter(x => x.parcelas > 1).length}</b></div>
+      <div><small>Marcadas</small><b>${marc.length}</b></div><div><small>Valor total</small><b>${brl(tot)}</b></div></div>
+    <div class="fi-lista"><table class="fi-tab lt-tab"><thead><tr><th>${podem.length ? `<input type="checkbox" data-lt-todas ${marc.length && marc.length === podem.length ? 'checked' : ''} aria-label="Marcar todas">` : ''}</th><th class="fi-dt">Data</th><th>Descrição</th><th>Tipo</th><th class="v">Total</th><th><span class="sr-only">Ações</span></th></tr></thead>
+    <tbody>${itens.map(linha).join('')}</tbody></table></div>
+    <div class="lt-rodape">
+      <button class="btn btn-danger" type="button" data-lt-excluirmarc${marc.length ? '' : ' disabled'}>Excluir ${marc.length ? plural(marc.length, 'marcada') : 'marcadas'}</button>
+      ${podem.length ? `<button class="btn btn-danger lt-tudo" type="button" data-lt-excluirtudo>Excluir a importação toda</button>` : ''}
+    </div>`, { tipo: 'lote', largo: true });
+}
+$('dlg2Body').addEventListener('change', e => {
+  if (dlg2.tipo !== 'lote') return;
+  const t = e.target;
+  if (t.matches('[data-lt-todas]')){
+    const ids = (state.compras || []).filter(x => x.lote === lt.lote && podeCompra(x)).map(x => x.id);
+    lt.sel = new Set(t.checked ? ids : []); return openLote(lt.lote);
+  }
+  if (t.matches('[data-lt-sel]')){ if (t.checked) lt.sel.add(t.dataset.ltSel); else lt.sel.delete(t.dataset.ltSel); return openLote(lt.lote); }
+});
+$('dlg2Body').addEventListener('click', async e => {
+  if (dlg2.tipo !== 'lote') return;
+  const ed = e.target.closest('[data-lt-edit]');
+  if (ed){ closeDlg2(); return openCompra(ed.dataset.ltEdit, null, lt.lote); }
+  const del = e.target.closest('[data-lt-del]');
+  if (del){
+    const c = (state.compras || []).find(x => x.id === del.dataset.ltDel); if (!c) return;
+    if (!await confirmar(`Excluir esta compra?\n\n${c.descricao} · ${brl(Number(c.valor))}${c.parcelas > 1 ? ` em ${c.parcelas}x (todas as parcelas)` : ''}`)) return openLote(lt.lote);
+    const { error } = await sb.rpc('excluir_compra', { p_id: c.id });
+    if (error){ toast(rpcMsg(error)); return openLote(lt.lote); }
+    lt.sel.delete(c.id); await loadCartoes(); render(); toast('Compra excluída.', true);
+    return openLote(lt.lote);
+  }
+  const lista = (state.compras || []).filter(x => x.lote === lt.lote && podeCompra(x));
+  const tudo = !!e.target.closest('[data-lt-excluirtudo]'), marcadas = !!e.target.closest('[data-lt-excluirmarc]');
+  if (!tudo && !marcadas) return;
+  const alvo = tudo ? lista : lista.filter(x => lt.sel.has(x.id));
+  if (!alvo.length) return;
+  const soma = brl(r2(alvo.reduce((s, x) => s + Number(x.valor), 0)));
+  if (!await confirmar(tudo ? `Excluir a importação toda?\n\n${plural(alvo.length, 'compra')}, somando ${soma}. Não dá para desfazer.`
+                            : `Excluir ${plural(alvo.length, 'compra')}?\n\nSomam ${soma}. Não dá para desfazer.`)) return openLote(lt.lote);
+  let feitas = 0, erro = '';
+  if (tudo){ const { data, error } = await sb.rpc('excluir_lote', { p_lote: lt.lote }); if (error) erro = rpcMsg(error); else feitas = Number(data) || 0; }
+  else for (const x of alvo){ const { error } = await sb.rpc('excluir_compra', { p_id: x.id }); if (error){ erro = rpcMsg(error); break; } feitas++; lt.sel.delete(x.id); }
+  await loadCartoes(); render();
+  toast(erro ? `${feitas} excluída${feitas === 1 ? '' : 's'}; parou: ${erro}` : `${plural(feitas, 'compra')} excluída${feitas === 1 ? '' : 's'}.`, !erro);
+  if ((state.compras || []).some(x => x.lote === lt.lote)) openLote(lt.lote); else closeDlg2();
+});
+
+function openCompra(id, nParc, voltarLote){
   const c = id ? (state.compras || []).find(x => x.id === id) : null;
   if (id && !c) return;
   const ativos = cartoesAtivos();
@@ -4621,9 +4696,9 @@ function openCompra(id, nParc){
       return `<div class="kc-excluir"><b>Excluir</b>
         ${parc ? `<button class="btn btn-danger" type="button" data-kc-excluirparc="${parc}">Só esta parcela (${parc}/${c.parcelas} · ${brl(valorParcela(c, parc - 1))})</button>` : ''}
         <button class="btn btn-danger" type="button" data-kc-excluircompra>${c.parcelas > 1 ? `A compra inteira (${c.parcelas}x · ${brl(Number(c.valor))})` : `Esta compra (${brl(Number(c.valor))})`}</button>
-        ${lote.length > 1 ? `<button class="btn btn-danger" type="button" data-kc-excluirlote>Toda a fatura importada junto (${lote.length} compras · ${brl(totLote)})</button>` : ''}
-      </div>`; })() : ''}`,
-    { tipo: 'kccompra', c, pagasManual: !!c, nParc });
+      </div>
+      ${lote.length > 1 ? `<button class="btn btn-secondary kc-ver-lote" type="button" data-kc-verlote><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>Ver as ${lote.length} compras desta importação (${brl(totLote)})</button>` : ''}`; })() : ''}`,
+    { tipo: 'kccompra', c, pagasManual: !!c, nParc, voltarLote });
   kpInfo();
   if (!c) setTimeout(() => $('kpDesc').focus(), 0);
 }
@@ -4801,6 +4876,7 @@ $('dlg2Body').addEventListener('click', async e => {
       if (error) return erro(rpcMsg(error));
       await loadCartoes(); closeDlg2(); render();
       toast(ctx.c ? 'Compra atualizada.' : `Lançado na fatura de ${mlabel(String(f).slice(0, 10))}.`, true);
+      if (ctx.voltarLote) openLote(ctx.voltarLote);
       return;
     }
     const xp = e.target.closest('[data-kc-excluirparc]');
@@ -4811,17 +4887,10 @@ $('dlg2Body').addEventListener('click', async e => {
       if (error){ toast(rpcMsg(error)); return; }
       await loadCartoes(); closeDlg2(); render();
       toast(data === 'compra' ? 'Era a última parcela: a compra foi excluída.' : `Parcela ${n}/${c.parcelas} excluída.`, true);
+      if (ctx.voltarLote) openLote(ctx.voltarLote);
       return;
     }
-    if (e.target.closest('[data-kc-excluirlote]') && ctx.c && ctx.c.lote){
-      const c = ctx.c, lote = (state.compras || []).filter(x => x.lote === c.lote && podeCompra(x));
-      if (!await confirmar(`Excluir toda a fatura importada?\n\n${plural(lote.length, 'compra')} que entraram juntas nesta importação, somando ${brl(r2(lote.reduce((s, x) => s + Number(x.valor), 0)))}. Não dá para desfazer.`)) return openCompra(c.id, ctx.nParc);
-      const { data, error } = await sb.rpc('excluir_lote', { p_lote: c.lote });
-      if (error){ toast(rpcMsg(error)); return; }
-      await loadCartoes(); closeDlg2(); render();
-      toast(`${plural(Number(data) || 0, 'compra')} excluída${Number(data) === 1 ? '' : 's'}.`, true);
-      return;
-    }
+    if (e.target.closest('[data-kc-verlote]') && ctx.c && ctx.c.lote) return openLote(ctx.c.lote);
     if (e.target.closest('[data-kc-excluircompra]')){
       const c = ctx.c; if (!c) return;
       if (!await confirmar(`Excluir esta compra?\n\n${c.descricao} · ${brl(Number(c.valor))}${c.parcelas > 1 ? ` em ${c.parcelas}x (todas as parcelas)` : ''}`)) return openCompra(c.id, ctx.nParc);
@@ -4829,6 +4898,7 @@ $('dlg2Body').addEventListener('click', async e => {
       if (error){ toast(rpcMsg(error)); return; }
       await loadCartoes(); closeDlg2(); render();
       toast('Compra excluída.', true);
+      if (ctx.voltarLote) openLote(ctx.voltarLote);
     }
     return;
   }

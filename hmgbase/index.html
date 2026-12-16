@@ -2338,6 +2338,27 @@ html[data-tema="escuro"] .rp-conta input{accent-color:#FED13D}
 .kc-excluir{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin-top:6px;padding-top:12px;border-top:1px solid var(--divider)}
 .kc-excluir b{font-size:13px;color:var(--muted);font-weight:600;margin-bottom:2px}
 .kc-excluir .btn{min-height:40px;text-align:left !important;justify-content:flex-start !important;height:auto !important;padding-top:8px !important;padding-bottom:8px !important}
+
+/* tela da fatura importada (lote) */
+.kc-ver-lote{align-self:flex-start;margin-top:4px}
+.lt-tab .lt-acoes{white-space:nowrap;text-align:right;width:84px}
+.lt-tab .lt-acoes .lt-del{color:var(--vn-neg) !important}
+.lt-tab tr.off td{opacity:1}
+.lt-rodape{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+html body .dlg-back#dlg2#dlg2 .lt-rodape .lt-tudo{color:var(--vn-neg) !important}
+@media (max-width:640px){
+  .lt-tab thead{display:none}
+  .lt-tab tbody tr{display:grid;grid-template-columns:30px minmax(0,1fr) auto;grid-template-areas:"cb desc val" "cb tipo acoes";align-items:center;column-gap:8px;padding:10px 4px}
+  .lt-tab tbody td{padding:0 !important;border:0 !important}
+  .lt-tab .lt-cb{grid-area:cb;align-self:start;padding-top:2px !important}
+  .lt-tab .fi-dt{display:none}
+  .lt-tab .lt-desc{grid-area:desc}
+  .lt-tab .lt-tipo{grid-area:tipo;padding-top:6px !important}
+  .lt-tab .lt-val{grid-area:val;align-self:start;text-align:right;white-space:nowrap}
+  .lt-tab .lt-acoes{grid-area:acoes;width:auto}
+  .lt-tab tbody tr+tr{border-top:1px solid var(--divider)}
+  .lt-tab{table-layout:auto;width:100%}
+}
 </style>
 </head>
 <body>
