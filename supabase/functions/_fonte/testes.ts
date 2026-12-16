@@ -1,6 +1,6 @@
 // Testes do entendimento do bot. Rodar: node --experimental-strip-types _fonte/testes.ts
 // Toda frase que já funcionou entra aqui, para nenhuma mudança quebrar o que dava certo.
-import { entender, completarPendente, acharConta, momentoDaMensagem, hojeEm, validarItensIA, marcarRepetidos } from './nucleo.ts';
+import { entender, completarPendente, acharConta, momentoDaMensagem, hojeEm, validarItensIA, marcarRepetidos, jsonFaturaParcial, validarItensFatura } from './nucleo.ts';
 
 const H = '2026-11-10';   // terça
 const cats = [{ nome: 'Pet', tipo: 'exp' }];
@@ -142,6 +142,12 @@ extras.push(
   [marcarRepetidos([{ tipo: 'exp', valor: 8, data: H }, { tipo: 'exp', valor: 8, data: H }], [{ tipo: 'exp', valor: 8, data: H }]).join(), 'true,false'],
   [marcarRepetidos([{ tipo: 'inc', valor: 100, data: H }], [{ tipo: 'exp', valor: 100, data: H }]).join(), 'false'],
   [validarItensIA({ itens: Array.from({ length: 50 }, () => ({ tipo: 'saida', descricao: 'a', valor: 1, data: H, categoria: 'Outros' })) }, H, CI).length, 20],
+  // fatura enorme (16/12): resposta da IA cortada no meio aproveita os itens completos; até 400 linhas
+  [jsonFaturaParcial('{"legivel":true,"itens":[{"tipo":"compra","descricao":"Loja","valor":10,"data":"2026-11-05","categoria":"Outros","parcela_atual":1,"parcelas_total":1},{"tipo":"compra","descricao":"Loja","valor":10,"data":"2026-11-05","categoria":"Outros","parcela_atual":1,"parcelas_total":1},{"tipo":"compra","descr')?.itens?.length, 2],
+  [jsonFaturaParcial('{"legivel":true,"itens":[{"tipo":"compra","descricao":"Loja","valor":10,"data":"2026-11-05","categoria":"Outros","parcela_atual":1,"parcelas_total":1},{"tipo":"compra","descricao":"Loja","valor":10,"data":"2026-11-05","categoria":"Outros","parcela_atual":1,"parcelas_total":1},{"tipo":"compra","descr')?.cortada, true],
+  [jsonFaturaParcial('{"legivel":true,"itens":[{"tipo":"compra","descricao":"Loja","valor":10,"data":"2026-11-05","categoria":"Outros","parcela_atual":1,"parcelas_total":1}]}')?.cortada, undefined],
+  [jsonFaturaParcial('não é json'), null],
+  [validarItensFatura({ itens: Array.from({ length: 500 }, () => ({ tipo: 'compra', descricao: 'Loja', valor: 10, data: H, categoria: 'Outros', parcela_atual: 1, parcelas_total: 1 })) }, H, CI).length, 400],
 );
 for (const [obt, esp] of extras) if (obt !== esp) { falhas++; console.log(`✗ extra: esperado ${esp} · obtido ${obt}`); }
 console.log(`testes: ${casos.length + extras.length} | falhas: ${falhas}`);

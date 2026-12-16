@@ -715,8 +715,24 @@ const IA_ESQUEMA_FATURA = {
 
 export type ItemFatura = { tipo: 'compra' | 'estorno' | 'pagamento'; descricao: string; valor: number; data: string; categoria: string; parcela: number; parcelas: number };
 
+// fatura grande: até 400 linhas (a resposta da IA cabe nisso com maxOutputTokens 65536)
+export const FATURA_MAX_ITENS = 400;
+
+// resposta cortada no meio (passou do tamanho máximo): aproveita os itens completos até o corte
+export function jsonFaturaParcial(txt: string): any {
+  try { return JSON.parse(txt); } catch { /* cortada */ }
+  const ini = txt.indexOf('['); if (ini < 0) return null;
+  for (let fim = txt.lastIndexOf('}'); fim > ini; fim = txt.lastIndexOf('}', fim - 1)) {
+    try {
+      const j = JSON.parse(txt.slice(0, fim + 1) + ']}');
+      if (Array.isArray(j?.itens)) return { ...j, cortada: true };
+    } catch { /* tenta o "}" anterior */ }
+  }
+  return null;
+}
+
 export function validarItensFatura(j: any, hoje: string, cats: { exp: string[]; inc: string[] }): ItemFatura[] {
-  const lista = Array.isArray(j?.itens) ? j.itens.slice(0, 120) : [];
+  const lista = Array.isArray(j?.itens) ? j.itens.slice(0, FATURA_MAX_ITENS) : [];
   const h = new Date(hoje + 'T12:00:00Z').getTime();
   const out: ItemFatura[] = [];
   for (const i of lista) {
@@ -737,21 +753,24 @@ export function validarItensFatura(j: any, hoje: string, cats: { exp: string[]; 
   return out;
 }
 
-async function chamarGeminiFatura(modelo: string, b64: string, mime: string, hoje: string, cats: { exp: string[]; inc: string[] }) {
+async function chamarGeminiFatura(modelo: string, b64: string, mime: string, hoje: string, cats: { exp: string[]; inc: string[] }, ms = 90_000) {
   const base = env('GEMINI_URL') || 'https://generativelanguage.googleapis.com';
   const r = await fetch(`${base}/v1beta/models/${encodeURIComponent(modelo)}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env('GEMINI_KEY') },
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data: b64 } }, { text: iaFaturaInstrucoes(hoje, cats) }] }],
-      generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: IA_ESQUEMA_FATURA, maxOutputTokens: 16384 },
+      generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: IA_ESQUEMA_FATURA, maxOutputTokens: 65536 },
     }),
-    signal: AbortSignal.timeout(90_000),
+    signal: AbortSignal.timeout(ms),
   });
   if (!r.ok) throw new Error(`gemini ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const j = await r.json();
   const txt = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || '';
-  return JSON.parse(txt);
+  const r2 = jsonFaturaParcial(txt);
+  if (!r2) throw new Error(`fatura sem JSON (${j?.candidates?.[0]?.finishReason || '?'}, ${txt.length} letras)`);
+  if (j?.candidates?.[0]?.finishReason === 'MAX_TOKENS') r2.cortada = true;
+  return r2;
 }
 
 export async function lerFaturaComIA(bytes: Uint8Array, mime: string, hoje: string, cats: { exp: string[]; inc: string[] }) {
@@ -759,14 +778,19 @@ export async function lerFaturaComIA(bytes: Uint8Array, mime: string, hoje: stri
   const b64 = paraBase64(bytes);
   const principal = env('GEMINI_MODELO') || 'gemini-3.5-flash-lite';
   const reserva = env('GEMINI_RESERVA') || 'gemini-3.8-flash';
-  let modelo = principal, itens: ItemFatura[] = [];
-  try { itens = validarItensFatura(await chamarGeminiFatura(principal, b64, mime, hoje, cats), hoje, cats); }
+  // a função do Supabase tem ~150 s no total: a principal tem até 85 s; a reserva só entra se ainda sobrar tempo
+  const t0 = Date.now();
+  let modelo = principal, itens: ItemFatura[] = [], cortada = false;
+  try { const j = await chamarGeminiFatura(principal, b64, mime, hoje, cats, 85_000); itens = validarItensFatura(j, hoje, cats); cortada = !!j?.cortada; }
   catch (err) { console.error('fatura principal', String(err)); }
-  if (!itens.length && reserva && reserva !== principal) {
-    try { const v = validarItensFatura(await chamarGeminiFatura(reserva, b64, mime, hoje, cats), hoje, cats); if (v.length) { itens = v; modelo = reserva; } }
-    catch (err) { console.error('fatura reserva', String(err)); }
+  const sobra = 140_000 - (Date.now() - t0);
+  if (!itens.length && reserva && reserva !== principal && sobra > 20_000) {
+    try {
+      const j = await chamarGeminiFatura(reserva, b64, mime, hoje, cats, sobra);
+      const v = validarItensFatura(j, hoje, cats); if (v.length) { itens = v; modelo = reserva; cortada = !!j?.cortada; }
+    } catch (err) { console.error('fatura reserva', String(err)); }
   }
-  return { itens, modelo };
+  return { itens, modelo, cortada: cortada || itens.length >= FATURA_MAX_ITENS };
 }
 
 // ------------------------------------------------------------------ uma mensagem (qualquer canal)
@@ -1109,11 +1133,12 @@ if (Deno_?.serve) Deno_.serve(async (req: Request) => {
 
   try {
     // modo "fatura": a fatura do cartão inteira (tela Cartões); senão, comprovante/nota/áudio
-    const { itens, modelo } = corpo?.modo === 'fatura' && mime !== 'audio' && !mime.startsWith('audio/')
+    const r = corpo?.modo === 'fatura' && mime !== 'audio' && !mime.startsWith('audio/')
       ? await lerFaturaComIA(bytes, mime, hoje, cats)
       : await lerComIA(bytes, mime, hoje, cats);
+    const { itens, modelo } = r;
     if (!itens.length) await rpc('ia_devolver', { p_uid: uid }).catch(() => {});   // não leu nada: não gasta o saldo
-    return resposta(req, { itens, restam: itens.length ? s.restam : s.restam + 1, limite: s.limite, modelo });
+    return resposta(req, { itens, restam: itens.length ? s.restam : s.restam + 1, limite: s.limite, modelo, cortada: !!(r as any).cortada });
   } catch (err) {
     console.error('leitor', String(err));
     await rpc('ia_devolver', { p_uid: uid }).catch(() => {});

@@ -6695,12 +6695,12 @@ async function fiArquivoIA(file){
     if (error){ try { r = await error.context.json(); } catch { r = { erro: ehRede(error) ? 'rede' : 'falhou' }; } }
     const MSG = { sem_saldo: 'Suas leituras de IA deste mês acabaram. Use o CSV ou OFX da fatura (sem limite).', nao_liberado: 'A leitura por IA não está liberada para a sua conta.',
       sem_ia: 'A leitura por IA ainda não está ligada.', tipo: 'Use PDF ou foto da fatura.', tamanho: 'Arquivo grande demais (máximo 5 MB).', rede: 'Sem internet.' };
-    if (!r || r.erro){ fi.aviso = MSG[r?.erro] || 'Não consegui ler agora. Tente de novo daqui a pouco.'; return; }
+    if (!r || r.erro){ fi.aviso = MSG[r?.erro] || 'Não consegui ler agora. Se a fatura for muito grande, tente o CSV/OFX do banco (não gasta IA) ou mande em partes (um PDF com menos páginas).'; return; }
     // função antiga (sem o modo fatura) devolve itens sem "parcelas": avisa para atualizar
     if (r.itens.length && r.itens[0].parcelas == null){ fi.aviso = 'A função "leitor" do Supabase precisa ser atualizada para ler faturas.'; return; }
     if (!r.itens.length){ fi.aviso = 'Não achei compras nesse arquivo (não gastou sua leitura).'; return; }
     fiMontar(r.itens.map(i => ({ tipo: i.tipo, desc: i.descricao, valor: i.valor, data: i.data, cat: i.categoria, parcela: i.parcela, parcelas: i.parcelas })));
-    fi.aviso = `🕵️ A IA leu ${plural(r.itens.length, 'linha')} da fatura. Confira antes de adicionar.${r.restam != null ? ` · ${plural(r.restam, 'leitura')} de IA restante${r.restam === 1 ? '' : 's'} no mês` : ''}`;
+    fi.aviso = `🕵️ A IA leu ${plural(r.itens.length, 'linha')} da fatura. Confira antes de adicionar.${r.cortada ? ' ⚠️ A fatura é grande e a leitura parou no meio: confira o total e importe o resto pelo CSV/OFX do banco ou mandando as últimas páginas em outro PDF.' : ''}${r.restam != null ? ` · ${plural(r.restam, 'leitura')} de IA restante${r.restam === 1 ? '' : 's'} no mês` : ''}`;
   } catch { fi.aviso = 'Não consegui ler agora. Tente de novo daqui a pouco.'; }
   finally { fi.lendo = false; renderFatura(); }
 }

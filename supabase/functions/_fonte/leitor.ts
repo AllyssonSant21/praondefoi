@@ -72,11 +72,12 @@ if (Deno_?.serve) Deno_.serve(async (req: Request) => {
 
   try {
     // modo "fatura": a fatura do cartão inteira (tela Cartões); senão, comprovante/nota/áudio
-    const { itens, modelo } = corpo?.modo === 'fatura' && mime !== 'audio' && !mime.startsWith('audio/')
+    const r = corpo?.modo === 'fatura' && mime !== 'audio' && !mime.startsWith('audio/')
       ? await lerFaturaComIA(bytes, mime, hoje, cats)
       : await lerComIA(bytes, mime, hoje, cats);
+    const { itens, modelo } = r;
     if (!itens.length) await rpc('ia_devolver', { p_uid: uid }).catch(() => {});   // não leu nada: não gasta o saldo
-    return resposta(req, { itens, restam: itens.length ? s.restam : s.restam + 1, limite: s.limite, modelo });
+    return resposta(req, { itens, restam: itens.length ? s.restam : s.restam + 1, limite: s.limite, modelo, cortada: !!(r as any).cortada });
   } catch (err) {
     console.error('leitor', String(err));
     await rpc('ia_devolver', { p_uid: uid }).catch(() => {});
