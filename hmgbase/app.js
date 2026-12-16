@@ -4166,6 +4166,8 @@ function valorParcela(c, j){
   return (j === 0 ? tot - base * (c.parcelas - 1) : base) / 100;
 }
 const iniDe = c => Math.max(1, Number(c.parcela_ini) || 1);
+// parcela n (1 = a 1ª) apagada pela pessoa (supabase-compras-lote.sql)
+const pulada = (c, n) => Array.isArray(c.pular) && c.pular.includes(n);
 // parcelas que caem numa fatura. A compra entra na fatura "fatura" pela parcela "parcela_ini"
 // (parcelado que já estava rolando antes do app começa no meio)
 function parcelasNaFatura(kid, mk){
@@ -4173,7 +4175,7 @@ function parcelasNaFatura(kid, mk){
   (state.compras || []).forEach(c => {
     if (kid && c.cartao_id !== kid) return;
     const i = mdiff(c.fatura, mk), j = iniDe(c) - 1 + i;
-    if (i < 0 || j >= c.parcelas) return;
+    if (i < 0 || j >= c.parcelas || pulada(c, j + 1)) return;
     out.push({ c, i, n: j + 1, valor: valorParcela(c, j) });
   });
   return out.sort((a, b) => b.c.data.localeCompare(a.c.data) || a.c.descricao.localeCompare(b.c.descricao));
@@ -4185,7 +4187,7 @@ function parcelasDoMes(kid, mk){
     if (kid && c.cartao_id !== kid) return;
     // a data é a da compra (1ª parcela); as parcelas já pagas antes do app ficam de fora
     const j = mdiff(c.data.slice(0, 7) + '-01', mk);
-    if (j < iniDe(c) - 1 || j >= c.parcelas) return;
+    if (j < iniDe(c) - 1 || j >= c.parcelas || pulada(c, j + 1)) return;
     out.push({ c, i: j, n: j + 1, valor: valorParcela(c, j) });
   });
   return out.sort((a, b) => (a.i > 0) - (b.i > 0) || b.c.data.localeCompare(a.c.data) || a.c.descricao.localeCompare(b.c.descricao));
@@ -4221,7 +4223,7 @@ function infoFatura(k, mk){
 function usadoCartao(k){
   // parcelado que começou no meio: só conta o que falta das parcelas
   const comprado = (state.compras || []).filter(c => c.cartao_id === k.id)
-    .reduce((s, c) => { let v = Number(c.valor); for (let j = 0; j < iniDe(c) - 1; j++) v -= valorParcela(c, j); return s + v; }, 0);
+    .reduce((s, c) => { let v = Number(c.valor); for (let j = 0; j < c.parcelas; j++) if (j < iniDe(c) - 1 || pulada(c, j + 1)) v -= valorParcela(c, j); return s + v; }, 0);
   const pago = (state.pagFat || []).filter(p => p.cartao_id === k.id).reduce((s, p) => s + Number(p.valor), 0);
   return Math.max(0, r2(comprado - pago));
 }
@@ -4235,13 +4237,15 @@ async function loadCartoes(){
   const cid = state.cid;
   const [a, b, c] = await Promise.all([
     sb.from('cartoes').select('id,nome,banco,icone,fecha,vence,limite,oculto,criado_por').eq('controle_id', cid).order('criado_em'),
-    sb.from('compras_cartao').select('id,cartao_id,user_id,descricao,categoria,valor,parcelas,data,fatura' + (state.cart2 !== false ? ',parcela_ini,ajuste' : '')).eq('controle_id', cid).order('data', { ascending: false }),
+    sb.from('compras_cartao').select('id,cartao_id,user_id,descricao,categoria,valor,parcelas,data,fatura' + (state.cart2 !== false ? ',parcela_ini,ajuste' : '') + (state.cart2 !== false && state.cart4 !== false ? ',lote,pular' : '')).eq('controle_id', cid).order('data', { ascending: false }),
     sb.from('pag_faturas').select('id,cartao_id,mes,user_id,valor,data').eq('controle_id', cid).order('criado_em')
   ]);
   if (seq !== cartSeq) return false;
   // banco ainda sem o SQL "cartões parte 2": segue sem parcela inicial e sem saldo anterior
+  if (b.error && state.cart4 !== false && /lote|pular/.test(b.error.message || '')){ state.cart4 = false; return loadCartoes(); }   // banco sem o supabase-compras-lote.sql
   if (b.error && state.cart2 !== false && (b.error.code === '42703' || /parcela_ini|ajuste/.test(b.error.message || ''))){ state.cart2 = false; return loadCartoes(); }
   if (!b.error && state.cart2 !== false) state.cart2 = true;
+  if (!b.error && state.cart2 && state.cart4 !== false) state.cart4 = true;
   const e = a.error || b.error || c.error;
   if (e){
     // sem o SQL dos cartões rodado: a área fica indisponível e o resto do app segue normal
@@ -4332,7 +4336,7 @@ function renderCartoes(){
     const meta = [c.ajuste ? 'saldo anterior' : `${c.data.slice(8, 10)}/${c.data.slice(5, 7)}`, c.ajuste ? '' : esc(rotuloCat(c.categoria)),
       c.parcelas > 1 ? `${p.n}/${c.parcelas}` : '', !state.kcSel && k ? esc(k.nome) : '', shared ? esc(quem(c.user_id)) : '',
       `fatura ${mesCurtoAno(faturaDaParcela(c, p.n))}`].filter(Boolean).join(' · ');
-    return `<div class="kc-compra${pode ? ' pode' : ''}"${pode ? ` data-kc-compra="${esc(c.id)}" role="button" tabindex="0"` : ''}>
+    return `<div class="kc-compra${pode ? ' pode' : ''}"${pode ? ` data-kc-compra="${esc(c.id)}" data-n="${p.n}" role="button" tabindex="0"` : ''}>
       <span class="kc-ic">${c.ajuste ? '🧾' : esc(iconeCat(c.categoria) || '🏷️')}</span>
       <span style="min-width:0;"><span class="kc-d" style="display:block;">${esc(c.descricao)}</span><span class="by" style="margin:0;">${meta}</span></span>
       <span class="kc-v">− ${brl(p.valor)}</span>
@@ -4417,7 +4421,7 @@ function renderTodasCompras(){
     return semAcento(`${c.descricao} ${c.categoria} ${k ? k.nome : ''}`).includes(q);
   }).sort((a, b) => b.data.localeCompare(a.data) || a.descricao.localeCompare(b.descricao));
   // quanto ainda vai cair: parcelas em faturas deste mês em diante
-  const aCair = c => { let v = 0, n = 0; for (let j = iniDe(c) - 1; j < c.parcelas; j++) if (faturaDaParcela(c, j + 1) >= hoje){ v += valorParcela(c, j); n++; } return { v: r2(v), n }; };
+  const aCair = c => { let v = 0, n = 0; for (let j = iniDe(c) - 1; j < c.parcelas; j++) if (!pulada(c, j + 1) && faturaDaParcela(c, j + 1) >= hoje){ v += valorParcela(c, j); n++; } return { v: r2(v), n }; };
   const total = r2(lista.reduce((s, c) => s + Number(c.valor), 0));
   const futuro = r2(lista.reduce((s, c) => s + aCair(c).v, 0));
   $('kcTodasResumo').textContent = !lista.length ? '' :
@@ -4460,9 +4464,10 @@ async function cliqueCompras(e){
     return toast('Compra excluída.', true);
   }
   const ed = e.target.closest('[data-kc-edit]');
-  if (ed){ const c = (state.compras || []).find(x => x.id === ed.dataset.kcEdit); return c && c.ajuste ? openAjuste(c.cartao_id, c.fatura, c) : openCompra(ed.dataset.kcEdit); }
+  const nDe = el => { const row = el.closest('[data-n]'); return row ? Number(row.dataset.n) || null : null; };
+  if (ed){ const c = (state.compras || []).find(x => x.id === ed.dataset.kcEdit); return c && c.ajuste ? openAjuste(c.cartao_id, c.fatura, c) : openCompra(ed.dataset.kcEdit, nDe(ed)); }
   const r = e.target.closest('[data-kc-compra]');
-  if (r){ const c = (state.compras || []).find(x => x.id === r.dataset.kcCompra); if (c && c.ajuste) openAjuste(c.cartao_id, c.fatura, c); else openCompra(r.dataset.kcCompra); }
+  if (r){ const c = (state.compras || []).find(x => x.id === r.dataset.kcCompra); if (c && c.ajuste) openAjuste(c.cartao_id, c.fatura, c); else openCompra(r.dataset.kcCompra, nDe(r)); }
 }
 $('kcCompras').addEventListener('click', cliqueCompras);
 $('kcTodas').addEventListener('click', cliqueCompras);
@@ -4585,7 +4590,7 @@ function openMeusCartoes(){
       </div>`).join('') : '<p class="hint" style="margin:6px 0;">Nenhum cartão ainda.</p>'}</div>
     <button class="btn btn-primary" type="button" data-kc-novo style="min-height:44px;">+ Novo cartão</button>`, { tipo: 'kcmeus' });
 }
-function openCompra(id){
+function openCompra(id, nParc){
   const c = id ? (state.compras || []).find(x => x.id === id) : null;
   if (id && !c) return;
   const ativos = cartoesAtivos();
@@ -4609,8 +4614,16 @@ function openCompra(id){
     <span class="hint" id="kpInfo" style="margin:0;"></span>
     <span class="hint" id="kpErro" style="color:var(--alerta);" hidden></span>
     <button class="btn btn-primary" type="button" data-kc-salvarcompra style="min-height:44px;">${c ? 'Salvar' : 'Lançar no cartão'}</button>
-    ${c ? '<button class="btn btn-ghost" type="button" data-kc-excluircompra style="color:var(--alerta);">Excluir compra (todas as parcelas)</button>' : ''}`,
-    { tipo: 'kccompra', c, pagasManual: !!c });
+    ${c ? (() => {
+      const parc = c.parcelas > 1 && state.cart4 && nParc && nParc >= iniDe(c) && nParc <= c.parcelas && !pulada(c, nParc) ? nParc : null;
+      const lote = c.lote && state.cart4 ? (state.compras || []).filter(x => x.lote === c.lote && podeCompra(x)) : [];
+      const totLote = r2(lote.reduce((s, x) => s + Number(x.valor), 0));
+      return `<div class="kc-excluir"><b>Excluir</b>
+        ${parc ? `<button class="btn btn-danger" type="button" data-kc-excluirparc="${parc}">Só esta parcela (${parc}/${c.parcelas} · ${brl(valorParcela(c, parc - 1))})</button>` : ''}
+        <button class="btn btn-danger" type="button" data-kc-excluircompra>${c.parcelas > 1 ? `A compra inteira (${c.parcelas}x · ${brl(Number(c.valor))})` : `Esta compra (${brl(Number(c.valor))})`}</button>
+        ${lote.length > 1 ? `<button class="btn btn-danger" type="button" data-kc-excluirlote>Toda a fatura importada junto (${lote.length} compras · ${brl(totLote)})</button>` : ''}
+      </div>`; })() : ''}`,
+    { tipo: 'kccompra', c, pagasManual: !!c, nParc });
   kpInfo();
   if (!c) setTimeout(() => $('kpDesc').focus(), 0);
 }
@@ -4790,9 +4803,28 @@ $('dlg2Body').addEventListener('click', async e => {
       toast(ctx.c ? 'Compra atualizada.' : `Lançado na fatura de ${mlabel(String(f).slice(0, 10))}.`, true);
       return;
     }
+    const xp = e.target.closest('[data-kc-excluirparc]');
+    if (xp && ctx.c){
+      const c = ctx.c, n = Number(xp.dataset.kcExcluirparc);
+      if (!await confirmar(`Excluir só a parcela ${n}/${c.parcelas}?\n\n${c.descricao} · ${brl(valorParcela(c, n - 1))} na fatura de ${mlabel(faturaDaParcela(c, n))}. As outras parcelas continuam.`)) return openCompra(c.id, n);
+      const { data, error } = await sb.rpc('excluir_parcela', { p_id: c.id, p_n: n });
+      if (error){ toast(rpcMsg(error)); return; }
+      await loadCartoes(); closeDlg2(); render();
+      toast(data === 'compra' ? 'Era a última parcela: a compra foi excluída.' : `Parcela ${n}/${c.parcelas} excluída.`, true);
+      return;
+    }
+    if (e.target.closest('[data-kc-excluirlote]') && ctx.c && ctx.c.lote){
+      const c = ctx.c, lote = (state.compras || []).filter(x => x.lote === c.lote && podeCompra(x));
+      if (!await confirmar(`Excluir toda a fatura importada?\n\n${plural(lote.length, 'compra')} que entraram juntas nesta importação, somando ${brl(r2(lote.reduce((s, x) => s + Number(x.valor), 0)))}. Não dá para desfazer.`)) return openCompra(c.id, ctx.nParc);
+      const { data, error } = await sb.rpc('excluir_lote', { p_lote: c.lote });
+      if (error){ toast(rpcMsg(error)); return; }
+      await loadCartoes(); closeDlg2(); render();
+      toast(`${plural(Number(data) || 0, 'compra')} excluída${Number(data) === 1 ? '' : 's'}.`, true);
+      return;
+    }
     if (e.target.closest('[data-kc-excluircompra]')){
       const c = ctx.c; if (!c) return;
-      if (!await confirmar(`Excluir esta compra?\n\n${c.descricao} · ${brl(Number(c.valor))}${c.parcelas > 1 ? ` em ${c.parcelas}x (todas as parcelas)` : ''}`)) return openCompra(c.id);
+      if (!await confirmar(`Excluir esta compra?\n\n${c.descricao} · ${brl(Number(c.valor))}${c.parcelas > 1 ? ` em ${c.parcelas}x (todas as parcelas)` : ''}`)) return openCompra(c.id, ctx.nParc);
       const { error } = await sb.rpc('excluir_compra', { p_id: c.id });
       if (error){ toast(rpcMsg(error)); return; }
       await loadCartoes(); closeDlg2(); render();
@@ -5766,6 +5798,7 @@ $('export').onclick = async () => {
   (state.compras || []).forEach(x => {
     const k = findCartao(x.cartao_id);
     for (let n = iniDe(x) - 1; n < x.parcelas; n++){
+      if (pulada(x, n + 1)) continue;
       const f = faturaDaParcela(x, n + 1);
       linhasK.push([mBR(f.slice(0, 7)), k ? k.nome : '', x.ajuste ? '' : dBR(x.data), x.descricao, x.ajuste ? 'Saldo anterior' : x.categoria,
         x.ajuste ? '' : x.parcelas > 1 ? `${n + 1}/${x.parcelas}` : 'À vista',
@@ -6792,12 +6825,15 @@ $('dlg2Body').addEventListener('click', async e => {
     if (!lista.length) return;
     fi.salvando = true; renderFatura();
     let ok = 0, falhas = 0, ultimo = '';
+    const t0 = Date.now();
     for (const i of lista){
       const { error } = await sb.rpc('salvar_compra', { p_id: null, p_cartao: k.id, p_desc: i.desc.slice(0, 200), p_cat: i.cat || 'Outros',
         p_valor: r2(i.valor * i.parcelas), p_parcelas: i.parcelas, p_data: fiDataNaFatura(k, i.data, fi.mk, i.parcela), p_parcela_ini: i.parcela });
       if (error){ falhas++; ultimo = rpcMsg(error); } else { ok++; i.sel = false; i.dup = true; }
     }
     fi.salvando = false;
+    // marca o que entrou agora como uma importação só (para dar para excluir tudo junto); banco sem o SQL 41: segue sem marcar
+    if (ok > 1 && state.cart4){ try { await sb.rpc('marcar_lote', { p_lote: crypto.randomUUID(), p_cartao: k.id, p_segundos: Math.min(900, Math.ceil((Date.now() - t0) / 1000) + 10) }); } catch(e){} }
     await loadCartoes(); render();
     if (!falhas){ closeDlg2(); return toast(`${plural(ok, 'compra')} adicionada${ok === 1 ? '' : 's'} ao cartão ${k.nome}.`, true); }
     fi.aviso = `${ok} adicionada${ok === 1 ? '' : 's'}; ${falhas} não deu${falhas === 1 ? '' : 'ram'}: ${esc(ultimo)}`;
