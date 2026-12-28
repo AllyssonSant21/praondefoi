@@ -4380,7 +4380,7 @@ function fatHtml(i, naAbaCartoes){
       </div>
       <div class="bill-side">
         <span class="bill-val">${brl(i.total)}</span>
-        <span class="bill-act" style="display:flex;gap:6px;align-items:center;">${tag}${naAbaCartoes && state.cart2 && i.st !== 'paga' ? `<button class="btn btn-ghost btn-sm" data-kc-ajustar="${esc(k.id)}" data-mk="${esc(i.mk)}" type="button" aria-label="Ajustar fatura ${esc(k.nome)}">Ajustar</button>` : ''}${i.falta > 0 ? `<button class="btn btn-secondary btn-sm vn-pagar" data-kc-pagar="${esc(k.id)}" data-mk="${esc(i.mk)}" type="button" aria-label="Pagar fatura ${esc(k.nome)}">Pagar</button>` : ''}</span>
+        <span class="bill-act" style="display:flex;gap:6px;align-items:center;">${tag}${naAbaCartoes && i.parcelas.length ? `<button class="btn btn-ghost btn-sm" data-kc-vercompras="${esc(k.id)}" data-mk="${esc(i.mk)}" type="button" aria-label="Ver compras da fatura ${esc(k.nome)}">Ver compras</button>` : ''}${naAbaCartoes && state.cart2 && i.st !== 'paga' ? `<button class="btn btn-ghost btn-sm" data-kc-ajustar="${esc(k.id)}" data-mk="${esc(i.mk)}" type="button" aria-label="Ajustar fatura ${esc(k.nome)}">Ajustar</button>` : ''}${i.falta > 0 ? `<button class="btn btn-secondary btn-sm vn-pagar" data-kc-pagar="${esc(k.id)}" data-mk="${esc(i.mk)}" type="button" aria-label="Pagar fatura ${esc(k.nome)}">Pagar</button>` : ''}</span>
       </div>
     </div>`;
 }
@@ -4390,6 +4390,8 @@ function faturasDoMes(mk){
   return (state.cartoes || []).map(k => infoFatura(k, mk)).filter(i => i.total > 0);
 }
 function cliqueFatura(e){
+  const vc = e.target.closest('[data-kc-vercompras]');
+  if (vc){ e.stopPropagation(); return openLote(refFatura(vc.dataset.kcVercompras, vc.dataset.mk)); }
   const aj = e.target.closest('[data-kc-ajustar]');
   if (aj){ e.stopPropagation(); return openAjuste(aj.dataset.kcAjustar, aj.dataset.mk, null); }
   const pg = e.target.closest('[data-kc-pagar]');
@@ -4592,77 +4594,107 @@ function openMeusCartoes(){
 }
 /* ---------- compras de uma importação de fatura (lote) ----------
    Mesmo formato da tela de importar: resumo + tabela com todas as compras; editar ou excluir uma, marcar várias
-   e excluir, ou excluir tudo. Editar abre a compra e, ao salvar/excluir, volta para esta lista. */
-const lt = { lote: null, sel: new Set() };
+   e excluir, ou excluir tudo. Editar abre a compra e, ao salvar/excluir, volta para esta lista.
+   A mesma tela mostra as compras de uma fatura ("Ver compras"): a referência é "fat|cartão|mês" no lugar do lote.
+   Na fatura, parcelada vale só a parcela do mês: excluir tira essa parcela, e as outras só se a pessoa marcar. */
+const lt = { lote: null, sel: new Set(), outras: false };
+const refFatura = (kid, mk) => `fat|${kid}|${mk}`;
+const daFatura = ref => { const [t, kid, mk] = String(ref).split('|'); return t === 'fat' ? { kid, mk } : null; };
+// cada linha: a compra (c), a parcela da fatura (n, só na fatura) e o valor que vale ali
+function linhasLt(ref){
+  const f = daFatura(ref);
+  if (f) return parcelasNaFatura(f.kid, f.mk).map(p => ({ c: p.c, n: p.n, valor: p.valor }));
+  return (state.compras || []).filter(c => c.lote === ref).map(c => ({ c, n: null, valor: Number(c.valor) }));
+}
+// na fatura, só a parcela sai (se o banco já tem o supabase-compras-lote.sql e a pessoa não pediu as outras)
+const soParcela = l => l.n !== null && l.c.parcelas > 1 && !!state.cart4 && !lt.outras;
+const excluirLinha = l => soParcela(l) ? sb.rpc('excluir_parcela', { p_id: l.c.id, p_n: l.n }) : sb.rpc('excluir_compra', { p_id: l.c.id });
+function avisoExcluir(ls){
+  const f = daFatura(lt.lote); if (!f) return '';
+  const par = ls.filter(l => l.c.parcelas > 1).length, av = [];
+  if (par) av.push(soParcela(ls.find(l => l.c.parcelas > 1)) ? 'Das parceladas, sai só a parcela desta fatura. As outras continuam.' : 'As parceladas saem inteiras, com as parcelas dos outros meses.');
+  if ((state.pagFat || []).some(p => p.cartao_id === f.kid && p.mes === f.mk)) av.push('Esta fatura já tem pagamento registrado, e ele não muda.');
+  return av.length ? `\n\n${av.join(' ')}` : '';
+}
 function openLote(lote){
-  if (lt.lote !== lote) lt.sel = new Set();
+  if (lt.lote !== lote){ lt.sel = new Set(); lt.outras = false; }
   lt.lote = lote;
-  const itens = (state.compras || []).filter(x => x.lote === lote).sort((a, b) => a.data.localeCompare(b.data) || a.descricao.localeCompare(b.descricao));
-  if (!itens.length){ closeDlg2(); return toast('Essa importação não tem mais compras.'); }
+  const fat = daFatura(lote);
+  const linhas = linhasLt(lote).sort((a, b) => a.c.data.localeCompare(b.c.data) || a.c.descricao.localeCompare(b.c.descricao));
+  const itens = linhas.map(l => l.c);
+  if (!itens.length){ closeDlg2(); return toast(fat ? 'Essa fatura não tem mais compras.' : 'Essa importação não tem mais compras.'); }
   const k = findCartao(itens[0].cartao_id);
   for (const id of [...lt.sel]) if (!itens.some(x => x.id === id)) lt.sel.delete(id);
   const podem = itens.filter(podeCompra);
-  const tot = r2(itens.reduce((s, x) => s + Number(x.valor), 0));
+  const tot = r2(linhas.reduce((s, l) => s + l.valor, 0));
   const marc = itens.filter(x => lt.sel.has(x.id));
   const ic = { ed: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
     del: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>' };
-  const linha = x => {
-    const pode = podeCompra(x), par = x.parcelas > 1, apagadas = (x.pular || []).length;
+  const linha = l => {
+    const x = l.c, pode = podeCompra(x), par = x.parcelas > 1, apagadas = (x.pular || []).length;
     return `<tr class="${lt.sel.has(x.id) ? '' : 'off'}">
       <td class="lt-cb">${pode ? `<input type="checkbox" data-lt-sel="${esc(x.id)}" ${lt.sel.has(x.id) ? 'checked' : ''} aria-label="Marcar ${esc(x.descricao)}">` : ''}</td>
       <td class="fi-dt">${esc(dvDia(x.data))}</td>
       <td class="lt-desc">${esc(x.descricao)}<small class="fi-dt2">${esc(dvDia(x.data))}</small><small>${esc(rotuloCat(x.categoria))}${apagadas ? ` · ${apagadas === 1 ? '1 parcela excluída' : `${apagadas} parcelas excluídas`}` : ''}</small></td>
-      <td class="lt-tipo">${par ? `<span class="fi-tag par">${x.parcelas}x de ${brl(valorParcela(x, 1))}</span>` : '<span class="fi-tag">À vista</span>'}</td>
-      <td class="v lt-val">${brl(Number(x.valor))}</td>
+      <td class="lt-tipo">${x.ajuste ? '<span class="fi-tag">Saldo anterior</span>' : par ? `<span class="fi-tag par">${fat ? `Parcela ${l.n}/${x.parcelas}` : `${x.parcelas}x de ${brl(valorParcela(x, 1))}`}</span>` : '<span class="fi-tag">À vista</span>'}</td>
+      <td class="v lt-val">${brl(l.valor)}</td>
       <td class="lt-acoes">${pode ? `<button class="btn btn-ghost btn-icon" type="button" data-lt-edit="${esc(x.id)}" aria-label="Editar ${esc(x.descricao)}">${ic.ed}</button><button class="btn btn-ghost btn-icon lt-del" type="button" data-lt-del="${esc(x.id)}" aria-label="Excluir ${esc(x.descricao)}">${ic.del}</button>` : ''}</td></tr>`;
   };
-  openDlg2(`Cartão ${k ? k.nome : ''}`, 'Fatura importada', `
+  openDlg2(`Cartão ${k ? k.nome : ''}`, fat ? `Fatura de ${MONTHS[Number(fat.mk.slice(5, 7)) - 1].toLowerCase()}` : 'Fatura importada', `
     <div class="fi-res">
       <div><small>Compras</small><b>${itens.length}</b></div><div><small>Parceladas</small><b>${itens.filter(x => x.parcelas > 1).length}</b></div>
-      <div><small>Marcadas</small><b>${marc.length}</b></div><div><small>Valor total</small><b>${brl(tot)}</b></div></div>
-    <div class="fi-lista"><table class="fi-tab lt-tab"><thead><tr><th>${podem.length ? `<input type="checkbox" data-lt-todas ${marc.length && marc.length === podem.length ? 'checked' : ''} aria-label="Marcar todas">` : ''}</th><th class="fi-dt">Data</th><th>Descrição</th><th>Tipo</th><th class="v">Total</th><th><span class="sr-only">Ações</span></th></tr></thead>
-    <tbody>${itens.map(linha).join('')}</tbody></table></div>
+      <div><small>Marcadas</small><b>${marc.length}</b></div><div><small>${fat ? 'Total da fatura' : 'Valor total'}</small><b>${brl(tot)}</b></div></div>
+    <div class="fi-lista"><table class="fi-tab lt-tab"><thead><tr><th>${podem.length ? `<input type="checkbox" data-lt-todas ${marc.length && marc.length === podem.length ? 'checked' : ''} aria-label="Marcar todas">` : ''}</th><th class="fi-dt">Data</th><th>Descrição</th><th>Tipo</th><th class="v">${fat ? 'Valor' : 'Total'}</th><th><span class="sr-only">Ações</span></th></tr></thead>
+    <tbody>${linhas.map(linha).join('')}</tbody></table></div>
+    ${fat && state.cart4 && itens.some(x => x.parcelas > 1 && podeCompra(x)) ? `<label class="lt-outras"><input type="checkbox" data-lt-outras${lt.outras ? ' checked' : ''}><span>Ao excluir uma parcelada, apagar também as parcelas dos outros meses</span></label>` : ''}
     <div class="lt-rodape">
       <button class="btn btn-danger" type="button" data-lt-excluirmarc${marc.length ? '' : ' disabled'}>Excluir ${marc.length ? plural(marc.length, 'marcada') : 'marcadas'}</button>
-      ${podem.length ? `<button class="btn btn-danger lt-tudo" type="button" data-lt-excluirtudo>Excluir a importação toda</button>` : ''}
+      ${podem.length ? `<button class="btn btn-danger lt-tudo" type="button" data-lt-excluirtudo>${fat ? 'Excluir todas as compras' : 'Excluir a importação toda'}</button>` : ''}
     </div>`, { tipo: 'lote', largo: true });
 }
 $('dlg2Body').addEventListener('change', e => {
   if (dlg2.tipo !== 'lote') return;
   const t = e.target;
   if (t.matches('[data-lt-todas]')){
-    const ids = (state.compras || []).filter(x => x.lote === lt.lote && podeCompra(x)).map(x => x.id);
+    const ids = linhasLt(lt.lote).filter(l => podeCompra(l.c)).map(l => l.c.id);
     lt.sel = new Set(t.checked ? ids : []); return openLote(lt.lote);
   }
+  if (t.matches('[data-lt-outras]')){ lt.outras = t.checked; return; }
   if (t.matches('[data-lt-sel]')){ if (t.checked) lt.sel.add(t.dataset.ltSel); else lt.sel.delete(t.dataset.ltSel); return openLote(lt.lote); }
 });
 $('dlg2Body').addEventListener('click', async e => {
   if (dlg2.tipo !== 'lote') return;
   const ed = e.target.closest('[data-lt-edit]');
-  if (ed){ closeDlg2(); return openCompra(ed.dataset.ltEdit, null, lt.lote); }
+  if (ed){
+    const l = linhasLt(lt.lote).find(x => x.c.id === ed.dataset.ltEdit), f = daFatura(lt.lote); if (!l) return;
+    closeDlg2();
+    return l.c.ajuste && f ? openAjuste(f.kid, f.mk, l.c) : openCompra(l.c.id, l.n, lt.lote);
+  }
   const del = e.target.closest('[data-lt-del]');
   if (del){
-    const c = (state.compras || []).find(x => x.id === del.dataset.ltDel); if (!c) return;
-    if (!await confirmar(`Excluir esta compra?\n\n${c.descricao} · ${brl(Number(c.valor))}${c.parcelas > 1 ? ` em ${c.parcelas}x (todas as parcelas)` : ''}`)) return openLote(lt.lote);
-    const { error } = await sb.rpc('excluir_compra', { p_id: c.id });
+    const l = linhasLt(lt.lote).find(x => x.c.id === del.dataset.ltDel); if (!l) return;
+    const c = l.c, so = soParcela(l);
+    if (!await confirmar(so ? `Excluir só a parcela ${l.n}/${c.parcelas}?\n\n${c.descricao} · ${brl(l.valor)}.${avisoExcluir([l])}`
+      : `Excluir esta compra?\n\n${c.descricao} · ${brl(Number(c.valor))}${c.parcelas > 1 ? ` em ${c.parcelas}x (todas as parcelas)` : ''}${avisoExcluir([l])}`)) return openLote(lt.lote);
+    const { error } = await excluirLinha(l);
     if (error){ toast(rpcMsg(error)); return openLote(lt.lote); }
-    lt.sel.delete(c.id); await loadCartoes(); render(); toast('Compra excluída.', true);
+    lt.sel.delete(c.id); await loadCartoes(); render(); toast(so ? `Parcela ${l.n}/${c.parcelas} excluída.` : 'Compra excluída.', true);
     return openLote(lt.lote);
   }
-  const lista = (state.compras || []).filter(x => x.lote === lt.lote && podeCompra(x));
+  const fat = daFatura(lt.lote), lista = linhasLt(lt.lote).filter(l => podeCompra(l.c));
   const tudo = !!e.target.closest('[data-lt-excluirtudo]'), marcadas = !!e.target.closest('[data-lt-excluirmarc]');
   if (!tudo && !marcadas) return;
-  const alvo = tudo ? lista : lista.filter(x => lt.sel.has(x.id));
+  const alvo = tudo ? lista : lista.filter(l => lt.sel.has(l.c.id));
   if (!alvo.length) return;
-  const soma = brl(r2(alvo.reduce((s, x) => s + Number(x.valor), 0)));
-  if (!await confirmar(tudo ? `Excluir a importação toda?\n\n${plural(alvo.length, 'compra')}, somando ${soma}. Não dá para desfazer.`
-                            : `Excluir ${plural(alvo.length, 'compra')}?\n\nSomam ${soma}. Não dá para desfazer.`)) return openLote(lt.lote);
+  const soma = brl(r2(alvo.reduce((s, l) => s + l.valor, 0)));
+  if (!await confirmar(tudo ? `${fat ? 'Excluir todas as compras desta fatura?' : 'Excluir a importação toda?'}\n\n${plural(alvo.length, 'compra')}, somando ${soma}. Não dá para desfazer.${avisoExcluir(alvo)}`
+                            : `Excluir ${plural(alvo.length, 'compra')}?\n\nSomam ${soma}. Não dá para desfazer.${avisoExcluir(alvo)}`)) return openLote(lt.lote);
   let feitas = 0, erro = '';
-  if (tudo){ const { data, error } = await sb.rpc('excluir_lote', { p_lote: lt.lote }); if (error) erro = rpcMsg(error); else feitas = Number(data) || 0; }
-  else for (const x of alvo){ const { error } = await sb.rpc('excluir_compra', { p_id: x.id }); if (error){ erro = rpcMsg(error); break; } feitas++; lt.sel.delete(x.id); }
+  if (tudo && !fat){ const { data, error } = await sb.rpc('excluir_lote', { p_lote: lt.lote }); if (error) erro = rpcMsg(error); else feitas = Number(data) || 0; }
+  else for (const l of alvo){ const { error } = await excluirLinha(l); if (error){ erro = rpcMsg(error); break; } feitas++; lt.sel.delete(l.c.id); }
   await loadCartoes(); render();
   toast(erro ? `${feitas} excluída${feitas === 1 ? '' : 's'}; parou: ${erro}` : `${plural(feitas, 'compra')} excluída${feitas === 1 ? '' : 's'}.`, !erro);
-  if ((state.compras || []).some(x => x.lote === lt.lote)) openLote(lt.lote); else closeDlg2();
+  if (linhasLt(lt.lote).length) openLote(lt.lote); else closeDlg2();
 });
 
 function openCompra(id, nParc, voltarLote){
