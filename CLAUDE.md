@@ -110,6 +110,7 @@ Quando o assunto for lançar, abrir para usuários, prod ou cobrança, **avisar 
 11. **Redesenho de Cartões, Metas, Investimentos e Geral** (só têm a base do visual novo) e **arrumação do código** com testes automáticos.
 
 ## Pendências
+- **Alexa (em andamento, 28/12/2026; pedido do dono: continuar por aqui):** o trabalho está no ramo **`previa-alexa`**, ainda não publicado. Para continuar: `git fetch origin previa-alexa && git switch previa-alexa` e leia **`alexa/CONTINUAR.md`** (o que está pronto, o problema aberto no card, o que falta e o que o dono precisa confirmar). Resumo: canal novo do Detetive Grana, só no plano pago, com card de passo a passo no app; ela só lança e só desfaz o que acabou de lançar. Começar pelo problema da janela que some ao tocar em "Configurar" e depois mandar a prévia em imagem. Não juntar no `main` sem o ok do dono.
 - Cobrança (Stripe) ainda **não construída**: fazer no HMG com botão grande do admin para ligar/desligar cobranças; mandar prévia das telas (preços, pagamento, Adicional em Limites) antes.
 - Prévia esperando ok: ramo `previa-limites-explicados` (caixa explicando todos os limites na tela Limites, como era antes).
 - Importar fatura: o dono mandou um CSV com parceladas que entraram à vista; corrigido em v139 (procura a parcela em qualquer coluna). Esperando ele confirmar; se falhar, perguntar só o banco e como a parcela aparece (nunca pedir o arquivo com dados).
