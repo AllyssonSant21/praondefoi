@@ -3091,7 +3091,7 @@ $('dlg2Body').addEventListener('click', async e => {
   const b = e.target.closest('[data-act]');
   if (!b) return;
   const a = b.dataset.act, id = dlg2.id, mk = dlg2.mk;
-  if (a.startsWith('pf') || a.startsWith('mm') || a.startsWith('iv') || a.startsWith('le')) return;   // perfil e metas têm o próprio tratamento
+  if (a.startsWith('pf') || a.startsWith('mm') || a.startsWith('iv') || a.startsWith('le') || a.startsWith('bot')) return;   // perfil, metas e Detetive têm o próprio tratamento
   const c = findConta(id);
   let res;
   if (a === 'confirmPay'){
