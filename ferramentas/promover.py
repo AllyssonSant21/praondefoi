@@ -31,6 +31,7 @@ open(R+'index.html','w').write(s)
 j=open(R+'hmgbase/app.js').read()
 for a,b in [("if (false && 'serviceWorker' in navigator && location.protocol === 'https:'){   // HMG: sem app instalável","if ('serviceWorker' in navigator && location.protocol === 'https:'){"),
             ("// HMG usa um banco só de testes (projeto Supabase separado do oficial)\n",""),(HMG_REF,PROD_REF),(HMG_KEY,PROD_KEY),
+            ("const ALEXA_LIGADA = true;","const ALEXA_LIGADA = false;"),   # trocar quando a skill for aprovada na Amazon
             ("const TG_BOT = 'praondefoi_teste_bot';", f"const TG_BOT = '{PROD_TG_BOT}';")]:   # o Detetive no prod é liberado conta por conta pelo admin
     assert j.count(a)==1,(a,j.count(a)); j=j.replace(a,b)
 assert HMG_REF not in j and HMG_KEY not in j

@@ -94,6 +94,7 @@ async function checarOrigem(){
 const ORIGEM_TXT = {
   telegram: 'Lançado pelo Detetive no Telegram',
   whatsapp: 'Lançado pelo Detetive no WhatsApp',
+  alexa: 'Lançado por voz, pela Alexa',
   telegram_ia: 'Lido por IA: foto, PDF ou áudio enviado ao Detetive no Telegram',
   whatsapp_ia: 'Lido por IA: foto, PDF ou áudio enviado ao Detetive no WhatsApp',
 };
@@ -5196,6 +5197,9 @@ async function renderLimites(){
 /* ---------- Detetive Grana (bot do WhatsApp e do Telegram) ---------- */
 const WA_BOT = '';   // número do bot no WhatsApp (só dígitos, com 55). Vazio: mostra "em breve"
 const TG_BOT = 'praondefoi_teste_bot';   // usuário do bot no Telegram (sem @). Vazio: mostra "em breve"
+const ALEXA_LIGADA = true;   // o promover troca para false no prod até a skill ser publicada na Amazon
+const ALEXA_SKILL = '';   // link da skill na loja da Amazon. Vazio: o passo 1 ensina a procurar pelo nome
+let alexaLiberada = false;   // plano pago (o banco também confere)
 const BOT_LIGADO = true;   // o promover troca para false no prod enquanto o bot não for lançado
 let botDisponivel = false, botCodigo = '', botEspera = null;
 const DET_LOGO = (document.querySelector('#botFab .det-logo') || {}).outerHTML || '';
@@ -5223,6 +5227,7 @@ async function checarBot(){
   if (botDisponivel){   // o admin libera o Detetive conta por conta (supabase-liberacoes.sql); banco antigo: liberado
     const r = await sb.rpc('meus_recursos');
     if (!r.error && r.data && r.data.bot === false) botDisponivel = false;
+    alexaLiberada = ALEXA_LIGADA && !r.error && !!(r.data && r.data.alexa);
   }
   $('botFab').hidden = !botDisponivel;
   if (botDisponivel) $('drLimites').hidden = false;
@@ -5257,15 +5262,70 @@ const BOT_IC_WA = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" s
 const botComoFunciona = () => `<details class="bot-info"><summary>Como funciona e limites</summary><dl>
   <dt>Telegram</dt><dd>Sem limite. Mande quantas mensagens quiser.</dd>
   <dt>WhatsApp</dt><dd>120 respostas do Detetive por mês. O saldo vale o mês inteiro e zera no dia 1º. Avisamos quando chegar em 80%.</dd>
+  ${ALEXA_LIGADA ? '<dt>Alexa</dt><dd>Faz parte do plano pago. Só anota gastos e entradas, sem limite por mês.</dd>' : ''}
   <dt>Foto, PDF e áudio</dt><dd>Lidos com IA: 30 leituras por mês, em qualquer canal.</dd>
   <dt>No app</dt><dd>Sem limite.</dd></dl></details>`;
+const BOT_IC_AL = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"/></svg>';
+const canalAlexa = v => `<button type="button" class="bot-canal" style="--c:#0e1525" data-act="botAlexa"><span class="ic">${BOT_IC_AL}</span>
+  <span class="tx"><b>Alexa</b><small>${v ? '<span class="ok">✓ Conectada</span> · ' : ''}Anote falando, sem pegar o celular</small></span>
+  ${alexaLiberada || v ? `<span class="st ir">${v ? 'Ver' : 'Configurar'}</span>` : '<span class="tag tag-accent">Plano pago</span>'}</button>`;
+// card com o passo a passo da Alexa
+async function renderAlexa(){
+  pararEspera();
+  if (dlg2.tipo !== 'bot') return;
+  const { data } = await sb.rpc('whatsapp_meu');
+  const lig = data || [], v = lig.find(x => x.canal === 'alexa');
+  let cod = '';
+  if (alexaLiberada && !v){
+    const g = await sb.rpc('whatsapp_gerar_codigo', { cid: (lig[0] && lig[0].controle_id) || state.cid });
+    if (!g.error) cod = botCodigo = String(g.data);
+  }
+  if (dlg2.tipo !== 'bot') return;
+  const fala = t => `<q class="al-fala">${t}</q>`;
+  const passo = (n, t, corpo) => `<li><span class="al-n" aria-hidden="true">${n}</span><div><b>${t}</b>${corpo}</div></li>`;
+  const topo = `<button type="button" class="al-voltar" data-act="botVoltar">← Detetive Grana</button>
+    <div class="bot-topo"><span class="al-ic">${BOT_IC_AL}</span><div><b>${v ? 'Alexa conectada' : 'Anote seus gastos falando'}</b><span>${v
+      ? `Tudo que você falar entra em <b>${esc(v.controle_nome || 'Meu controle')}</b>.`
+      : 'Funciona no Echo e no aplicativo Alexa do celular. A configuração é feita uma vez só.'}</span></div></div>`;
+  const exemplos = `<div class="al-ex">${fala('Alexa, abrir detetive grana')}${fala('Gastei 50 reais de mercado')}${fala('Recebi 200 de freela ontem')}${fala('Desfazer')}</div>`;
+  const passos = `<ol class="al-passos">
+    ${passo(1, 'Ative a skill', `<p>No aplicativo <b>Alexa</b>, toque em <b>Mais</b>, depois em <b>Skills e jogos</b>. Procure <b>Detetive Grana</b> e toque em <b>Ativar</b>.</p>${ALEXA_SKILL ? `<a class="btn btn-secondary btn-sm" href="${ALEXA_SKILL}" target="_blank" rel="noopener">Abrir a skill</a>` : ''}`)}
+    ${passo(2, 'Chame o Detetive', fala('Alexa, abrir detetive grana'))}
+    ${passo(3, 'Fale o seu código', cod
+      ? `<p>Ela vai pedir. Fale número por número:</p><div class="al-cod" aria-label="Código ${cod.split('').join(' ')}">${cod.split('').map(d => `<i>${d}</i>`).join('')}</div><p class="al-peq">Vale por 15 minutos. <button type="button" class="al-link" data-act="botAlexa">Gerar outro</button></p>`
+      : alexaLiberada ? '<p>Não foi possível gerar o código agora. Tente de novo em instantes.</p>' : '<p>O código de 6 números aparece aqui quando o plano pago estiver ativo.</p>')}
+    ${passo(4, 'Pronto, é só falar', fala('Gastei 50 reais de mercado'))}
+  </ol>`;
+  const atalho = `<details class="bot-info"><summary>Trocar o nome por uma frase sua</summary>
+    <p class="al-tx">Com uma rotina, você diz só ${fala('Alexa, anotar gasto')} e ela abre o Detetive.</p>
+    <ol class="al-lista"><li>No aplicativo Alexa, toque em <b>Mais</b> e em <b>Rotinas</b>, e crie uma rotina.</li><li>Em <b>Quando</b>, escolha <b>Voz</b> e escreva <b>anotar gasto</b>.</li><li>Em <b>Ação</b>, escolha <b>Personalizado</b> e escreva <b>abrir detetive grana</b>.</li><li>Salve. Depois, fale o gasto quando ela perguntar.</li></ol></details>`;
+  const regras = `<details class="bot-info"><summary>O que ela faz e não faz</summary><dl>
+    <dt>Anota</dt><dd>Gastos e entradas, já com categoria e data. Na dúvida, pergunta antes.</dd>
+    <dt>Desfaz</dt><dd>Só o que acabou de anotar, na mesma conversa. Ela não apaga mais nada.</dd>
+    <dt>Não fala seus valores</dt><dd>Saldo, resumo e extrato ficam só no aplicativo.</dd>
+    <dt>Quem pode usar</dt><dd>Quem falar com o seu Echo anota na sua conta, porque ela reconhece a conta Amazon e não a voz.</dd></dl></details>`;
+  $('dlg2Body').innerHTML = topo
+    + (!alexaLiberada ? '<p class="al-pago"><b>Faz parte do plano pago.</b> Veja abaixo como funciona. A configuração libera quando o plano estiver ativo na sua conta.</p>' : '')
+    + (v ? exemplos : passos)
+    + (cod ? '<p class="hint" style="margin:0;font-size:12.5px;"><span class="bot-girando" aria-hidden="true"></span> Esta tela avisa sozinha quando conectar.</p>' : '')
+    + atalho + regras
+    + (v ? '<button class="btn btn-ghost btn-sm" type="button" data-act="botDesligar" data-canal="alexa">Desligar a Alexa</button>' : '');
+  if (cod){
+    let n = 0;
+    botEspera = setInterval(async () => {
+      if (dlg2.tipo !== 'bot' || $('dlg2').hidden || ++n > 300) return pararEspera();
+      const { data } = await sb.rpc('whatsapp_meu');
+      if ((data || []).some(x => x.canal === 'alexa')){ pararEspera(); botCodigo = ''; toast('Alexa conectada!', true); renderAlexa(); }
+    }, 3000);
+  }
+}
 let botQtd = 0;   // quantos canais estavam ligados quando a tela abriu (para saber quando ligou mais um)
 async function renderBot(){
   if (dlg2.tipo !== 'bot') return pararEspera();
   const { data, error } = await sb.rpc('whatsapp_meu');
   if (error){ $('dlg2Body').innerHTML = '<p class="hint" style="margin:0;">O Detetive Grana ainda não está disponível.</p>'; return; }
   const lig = data || [], atual = current();
-  const tgV = lig.find(x => x.canal === 'telegram'), waV = lig.find(x => x.canal === 'whatsapp');
+  const tgV = lig.find(x => x.canal === 'telegram'), waV = lig.find(x => x.canal === 'whatsapp'), alV = ALEXA_LIGADA && lig.find(x => x.canal === 'alexa');
   botQtd = lig.length;
   // código para conectar o canal que falta
   let cod = '';
@@ -5289,12 +5349,13 @@ async function renderBot(){
   const lista = `<div class="bot-canais">
       ${canal('telegram', 'Telegram', tgV, linkTg, BOT_IC_TG, '#2a9fd8', 'Sem limite de mensagens')}
       ${canal('whatsapp', 'WhatsApp', waV, linkWa, BOT_IC_WA, '#1fa855', 'Até 120 mensagens por mês')}
+      ${ALEXA_LIGADA ? canalAlexa(alV) : ''}
     </div>`;
   const podeLigar = !!cod && ((!tgV && linkTg) || (!waV && linkWa));
   const espera = podeLigar ? `<p class="hint" id="botEspera" style="margin:0;font-size:12.5px;">${lig.length ? 'Para ligar o outro canal, toque em <b>Conectar</b>.' : 'Toque em <b>Conectar</b> e, na conversa, em <b>Iniciar</b>.'} Esta tela avisa sozinha quando conectar.</p>` : '';
   if (lig.length){
     const v = lig[0], outro = atual && atual.id !== v.controle_id;
-    const nomes = [tgV ? 'ao seu <b>Telegram</b>' : '', waV ? `ao WhatsApp com final <b>${esc(waV.final || '')}</b>` : ''].filter(Boolean).join(' e ');
+    const nomes = [tgV ? 'ao seu <b>Telegram</b>' : '', waV ? `ao WhatsApp com final <b>${esc(waV.final || '')}</b>` : '', alV ? 'à sua <b>Alexa</b>' : ''].filter(Boolean).join(' e ').replace(/ e (?=.* e )/, ', ');
     const abrirTg = tgV && TG_BOT ? `https://t.me/${TG_BOT}` : '', abrirWa = waV && WA_BOT ? `https://wa.me/${WA_BOT}` : '';
     const dois = abrirTg && abrirWa;
     let saldo = '';
@@ -5364,6 +5425,8 @@ $('dlg2Body').addEventListener('click', async e => {
     profile.foto = null; renderMe(); await loadMembers(); render(); openPerfil();
   }
   if (b.dataset.act === 'pfBaixar'){ $('export').click(); return; }
+  if (b.dataset.act === 'botAlexa') return renderAlexa();
+  if (b.dataset.act === 'botVoltar'){ pararEspera(); return renderBot(); }
   if (b.dataset.act === 'botCtl'){
     b.disabled = true;
     const { error } = await sb.rpc('whatsapp_definir_controle', { cid: state.cid });
@@ -5373,11 +5436,11 @@ $('dlg2Body').addEventListener('click', async e => {
   }
   if (b.dataset.act === 'botDesligar'){
     b.disabled = true;
-    const canal = b.dataset.canal || '', nome = canal === 'whatsapp' ? 'WhatsApp' : 'Telegram';
+    const canal = b.dataset.canal || '', nome = { whatsapp: 'WhatsApp', alexa: 'Alexa' }[canal] || 'Telegram';
     let { error } = canal ? await sb.rpc('whatsapp_desligar', { p_canal: canal }) : await sb.rpc('whatsapp_desligar');
     if (error && canal && /function|schema cache/i.test(error.message || '')) ({ error } = await sb.rpc('whatsapp_desligar'));
     if (error){ b.disabled = false; return toast(rpcMsg(error)); }
-    toast(canal ? `Detetive desligado do ${nome}.` : 'Detetive Grana desligado da sua conta.', true);
+    toast(canal === 'alexa' ? 'Alexa desligada.' : canal ? `Detetive desligado do ${nome}.` : 'Detetive Grana desligado da sua conta.', true);
     botCodigo = '';
     return renderBot();
   }
@@ -6033,7 +6096,8 @@ async function openConta(id){
     ${u.nome ? `<p class="hint" style="margin:-6px 0 0;">${esc(u.nome)} · desde ${new Date(u.criado_em).toLocaleDateString('pt-BR')}</p>` : ''}
     <div class="adm-sec"><h4>Liberar recursos</h4>
       ${u.ia_liberada !== undefined ? chave('lib-ia', !!u.ia_liberada, '📷 Leitura por IA', 'Foto, PDF e áudio no app e no Detetive') : ''}
-      ${u.bot_liberado !== undefined ? chave('lib-bot', !!u.bot_liberado, '🕵️ Detetive Grana', u.canais ? `Ligado: ${esc(u.canais.replace('telegram', 'Telegram').replace('whatsapp', 'WhatsApp'))}. Desligar desconecta.` : 'Lançar pelo Telegram (e WhatsApp quando liberar)') : ''}
+      ${u.bot_liberado !== undefined ? chave('lib-bot', !!u.bot_liberado, '🕵️ Detetive Grana', u.canais ? `Ligado: ${esc(u.canais.replace('telegram', 'Telegram').replace('whatsapp', 'WhatsApp').replace('alexa', 'Alexa'))}. Desligar desconecta.` : 'Lançar pelo Telegram (e WhatsApp quando liberar)') : ''}
+      ${ALEXA_LIGADA && u.alexa_liberada !== undefined ? chave('lib-alexa', !!u.alexa_liberada, '🎙️ Alexa', 'Anotar por voz (plano pago). Liga o Detetive junto') : ''}
       ${u.status === 'aprovado' ? chave('fundador', !!u.fundador, '⭐ Fundador', 'Não paga mensalidade quando a cobrança começar') : ''}
       ${u.status === 'aprovado' && !u.is_admin && contaPessoal !== undefined ? chave('pessoal', contaPessoal === u.id, '🏠 Minha conta pessoal', 'Mostra o botão "Painel do administrador" nesta conta, sem precisar sair dela') : ''}
       ${u.ia_liberada === undefined ? '<p class="hint" style="margin:0;">Para liberar IA e Detetive por conta, rode o supabase-liberacoes.sql neste banco.</p>' : ''}
@@ -6096,9 +6160,17 @@ async function acaoAdmin(e){
     toast(n === null ? `Voltou para o padrão (${padrao} por mês).` : `${b.dataset.email}: ${n} respostas por mês no WhatsApp.`, true);
     return loadUsers();
   }
+  if (act === 'lib-alexa'){
+    const sim = b.dataset.sim === '1';
+    b.disabled = true;
+    ({ error } = await sb.rpc('admin_liberar', { alvo: id, p_recurso: 'alexa', sim }));
+    if (error){ b.disabled = false; return toast(rpcMsg(error)); }
+    toast(`Alexa ${sim ? 'liberada' : 'desligada'} para ${b.dataset.email}.`, true);
+    return loadUsers();
+  }
   if (act === 'lib-ia' || act === 'lib-bot'){
     const sim = b.dataset.sim === '1', bot = act === 'lib-bot';
-    if (bot && !sim && /,|telegram|whatsapp/.test((users.find(x => x.id === id) || {}).canais || '') && !await confirmar(`Tirar o Detetive de ${b.dataset.email}?\n\nOs canais ligados (Telegram/WhatsApp) são desconectados.`, 'Tirar')) return;
+    if (bot && !sim && /,|telegram|whatsapp|alexa/.test((users.find(x => x.id === id) || {}).canais || '') && !await confirmar(`Tirar o Detetive de ${b.dataset.email}?\n\nOs canais ligados (Telegram/WhatsApp) são desconectados.`, 'Tirar')) return;
     b.disabled = true;
     ({ error } = await sb.rpc('admin_liberar', { alvo: id, p_recurso: bot ? 'bot' : 'ia', sim }));
     if (error){ b.disabled = false; return toast(rpcMsg(error)); }

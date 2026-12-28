@@ -1,0 +1,210 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "detetive grana",
+      "intents": [
+        {
+          "name": "AnotarIntent",
+          "slots": [
+            {
+              "name": "frase",
+              "type": "AMAZON.SearchQuery",
+              "samples": [
+                "{frase}"
+              ]
+            }
+          ],
+          "samples": [
+            "anotar {frase}",
+            "anota {frase}",
+            "anote {frase}",
+            "lançar {frase}",
+            "lança {frase}",
+            "lance {frase}",
+            "registrar {frase}",
+            "registra {frase}",
+            "adicionar {frase}",
+            "adiciona {frase}"
+          ]
+        },
+        {
+          "name": "GasteiIntent",
+          "slots": [
+            {
+              "name": "frase",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "gastei {frase}",
+            "comprei {frase}",
+            "eu gastei {frase}",
+            "eu comprei {frase}",
+            "gasto de {frase}"
+          ]
+        },
+        {
+          "name": "RecebiIntent",
+          "slots": [
+            {
+              "name": "frase",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "recebi {frase}",
+            "ganhei {frase}",
+            "eu recebi {frase}",
+            "entrou {frase}"
+          ]
+        },
+        {
+          "name": "PagueiIntent",
+          "slots": [
+            {
+              "name": "frase",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "paguei {frase}",
+            "eu paguei {frase}"
+          ]
+        },
+        {
+          "name": "CodigoIntent",
+          "slots": [
+            {
+              "name": "codigo",
+              "type": "AMAZON.NUMBER",
+              "samples": [
+                "{codigo}",
+                "código {codigo}",
+                "o código é {codigo}"
+              ]
+            }
+          ],
+          "samples": [
+            "código {codigo}",
+            "o código é {codigo}",
+            "meu código é {codigo}",
+            "conectar {codigo}",
+            "conectar com o código {codigo}"
+          ]
+        },
+        {
+          "name": "DesfazerIntent",
+          "slots": [],
+          "samples": [
+            "desfazer",
+            "desfaz",
+            "desfaça",
+            "desfaz isso",
+            "apaga isso",
+            "apagar isso",
+            "apaga esse",
+            "errou",
+            "está errado"
+          ]
+        },
+        {
+          "name": "ResumoIntent",
+          "slots": [],
+          "samples": [
+            "resumo",
+            "resumo do mês",
+            "quanto eu gastei",
+            "quanto gastei esse mês",
+            "qual meu saldo"
+          ]
+        },
+        {
+          "name": "AMAZON.YesIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NoIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        }
+      ],
+      "types": []
+    },
+    "dialog": {
+      "delegationStrategy": "SKILL_RESPONSE",
+      "intents": [
+        {
+          "name": "AnotarIntent",
+          "confirmationRequired": false,
+          "prompts": {},
+          "slots": [
+            {
+              "name": "frase",
+              "type": "AMAZON.SearchQuery",
+              "confirmationRequired": false,
+              "elicitationRequired": true,
+              "prompts": {
+                "elicitation": "Elicit.Slot.Frase"
+              }
+            }
+          ]
+        },
+        {
+          "name": "CodigoIntent",
+          "confirmationRequired": false,
+          "prompts": {},
+          "slots": [
+            {
+              "name": "codigo",
+              "type": "AMAZON.NUMBER",
+              "confirmationRequired": false,
+              "elicitationRequired": true,
+              "prompts": {
+                "elicitation": "Elicit.Slot.Codigo"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prompts": [
+      {
+        "id": "Elicit.Slot.Frase",
+        "variations": [
+          {
+            "type": "PlainText",
+            "value": "O que você quer anotar?"
+          }
+        ]
+      },
+      {
+        "id": "Elicit.Slot.Codigo",
+        "variations": [
+          {
+            "type": "PlainText",
+            "value": "Quais são os seis números?"
+          }
+        ]
+      }
+    ]
+  }
+}
