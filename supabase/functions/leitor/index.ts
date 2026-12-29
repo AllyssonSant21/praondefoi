@@ -102,17 +102,24 @@ export function extensoParaNumero(t: string): string {
     const comeca = ehNum(w[i]) && !((w[i] === 'um' || w[i] === 'uma') && !(w[i + 1] === 'mil' || w[i + 1] === 'real' || w[i + 1] === 'reais'));
     if (comeca && w[i] === 'mil' && /\d$/.test(out[out.length - 1] || '')) { out.push(w[i]); continue; }   // "1,5 mil" fica como está
     if (!comeca) { out.push(w[i]); continue; }
-    let total = 0, atual = 0, j = i;
+    // só junta o que forma um número de verdade: depois da centena vem dezena ou unidade; depois da dezena (20 a 90), unidade
+    let total = 0, atual = 0, j = i, cabe = 1000, mil = false;
     while (j < w.length) {
-      if (w[j] === 'mil') { total += (atual || 1) * 1000; atual = 0; j++; }
-      else if (w[j] in NUM) { atual += NUM[w[j]]; j++; }
+      if (w[j] === 'mil') { if (mil) break; mil = true; total += (atual || 1) * 1000; atual = 0; cabe = 1000; j++; }
+      else if (w[j] in NUM) {
+        const v = NUM[w[j]]; if (v >= cabe) break;
+        atual += v; cabe = v >= 100 ? 100 : v >= 20 ? 10 : 0; j++;
+      }
       else if (w[j] === 'e' && ehNum(w[j + 1]) && j > i) { j++; }
       else break;
     }
+    if (w[j - 1] === 'e') j--;   // o "e" que ficou solto separa outro número
     out.push(String(total + atual)); i = j - 1;
   }
   return out.join(' ')
     .replace(/(\d+) (?:reais|real|conto|contos) e (\d{1,2}) centavos?/g, (_m, r, c) => `${r},${c.padStart(2, '0')} reais`)
+    // "trinta e dois e cinquenta", "32 e 50", "32 reais e 50" → 32,50 (quem chama confere se é isso mesmo)
+    .replace(/(^| )(?<!dia )(\d{1,4})(?: (?:reais|real|contos?))? e ([1-9]\d)(?= *$| (?:reais|real|contos?|na|no|nas|nos|de|do|da|em|com|pra|para)(?: |$))/g, '$1$2,$3')
     .replace(/(^| )(\d{1,2}) centavos?/g, (_m, a, c) => `${a}0,${c.padStart(2, '0')}`)
     .replace(/(\d+) e meio (mil|k)/g, (_m, n, k) => `${n},5 ${k}`);
 }
@@ -310,11 +317,13 @@ function entenderUma(texto: string, hoje: string, cats: { nome: string; tipo: st
     const tipoConta = parcelas && parcelas >= 2 ? 'parcelada' : /(^| )(so esse mes|so este mes|unica|uma vez|avulsa)( |$)/.test(t) ? 'unica' : 'fixa';
     return { tipo: 'conta', conta: { nome, categoria: categoria === 'Outros' ? 'Contas' : categoria, valor: escolhido.valor,
       dia: diaVenc, tipo: tipoConta, parcelas: tipoConta === 'parcelada' ? parcelas : null,
-      duvida: /\d/.test(nome) || nome.split(' ').length > 5 ? 'nome' : null } };
+      duvida: /\d/.test(nome) || nome.split(' ').length > 5 ? 'nome' : /\d,\d\d/.test(t) && !/\d,\d|centavo/.test(norm(texto)) ? 'valor' : null } };
   }
 
   // dúvida: categoria desconhecida, valor alto, vários números sem saber qual é o valor, descrição longa
-  const duvida = !escolhido ? null
+  // centavos falados sem dizer "centavos" ("trinta e dois e cinquenta"): entende 32,50, mas confere antes de lançar
+  const original = norm(texto), centavosSupostos = /\d,\d\d/.test(t) && !/\d,\d|centavo/.test(original);
+  const duvida = !escolhido ? null : centavosSupostos ? 'valor'
     : categoria === 'Outros' && !ensinou && descNorm ? 'categoria'
     : (achados.length > 1 && !achados.some(a => a.forte)) || / (reais|real|conto|contos) e \d/.test(t) || /\d,\d{3}/.test(t) ? 'valor'   // "uber 10 reais e 5", "50,999"
     : tipo === 'exp' && escolhido.valor >= 5000 ? 'valor'

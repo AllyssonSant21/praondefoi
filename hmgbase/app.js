@@ -80,6 +80,14 @@ function parseAmount(s){
   const n = parseFloat(s);
   return isFinite(n) ? Math.round(n*100)/100 : NaN;
 }
+// cotação: até 4 casas (o banco guarda assim). "1.500" e "1.500,25" são mil e quinhentos; "0.052" e "38.45" são decimais
+function lerCotacao(s){
+  s = String(s || '').replace(/[^\d.,]/g, '');
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  const n = parseFloat(s);
+  return isFinite(n) ? Math.round(n * 1e4) / 1e4 : NaN;
+}
 const fromRow = r => ({id:r.id, type:r.tipo, desc:r.descricao, cat:r.categoria, amount:Number(r.valor), date:r.data, uid:r.user_id, orig:r.origem || null});
 const toRow = e => ({tipo:e.type, descricao:e.desc, categoria:e.cat, valor:e.amount, data:e.date});
 const COLS = 'id,tipo,descricao,categoria,valor,data,user_id';
@@ -503,7 +511,11 @@ async function handleSession0(session, force){
     loadUsers().then(loadUso);
     return;
   }
-  if (!(await loadControles())) return;
+  if (!(await loadControles())){
+    // sem isto o app ficava preso na tela de carregando
+    if (!$('viewLoading').hidden) waitScreen('Algo não<br>carregou', 'Não foi possível carregar os seus controles. Confira a internet e toque em "Verificar de novo".');
+    return;
+  }
   await Promise.all([loadMembers(), loadEntries(), loadInvites(), loadContas(), loadMetas(), loadInvest(), loadCategorias(), loadCartoes()]);
   fillCats();
   show('viewApp');
@@ -602,6 +614,7 @@ async function loadInvites(){
 let loadSeq = 0;
 async function loadEntries(){
   const seq = ++loadSeq;
+  car.cache = {};   // comparação da aba Geral: o mês anterior também pode ter mudado
   if (!state.cid){ state.entries = []; return true; }
   mesNaTela = '';
   const { y, m } = state;
@@ -618,7 +631,8 @@ async function loadEntries(){
       .range(from, from + PAGE - 1);
     if (error){
       if (seq !== loadSeq) return false;
-      if (ehRede(error)){ state.entries = (lerCache(state.cid, y, m) || []).map(fromRow); mesNaTela = `${state.cid}|${y}-${m}`; juntarFila(); return true; }   // sem internet: o que já tinha aberto antes
+      if (ehRede(error)){ state.entries = (lerCache(state.cid, y, m) || []).map(fromRow); mesNaTela = state.mesPronto = `${state.cid}|${y}-${m}`; juntarFila(); return true; }   // sem internet: o que já tinha aberto antes
+      state.mesFalhou = `${state.cid}|${y}-${m}`; render();
       toast('Não foi possível carregar os lançamentos.'); return false;
     }
     all.push(...data);
@@ -626,21 +640,24 @@ async function loadEntries(){
   }
   if (seq !== loadSeq) return false;           // o usuário já trocou de mês/controle
   gravarCache(state.cid, y, m, all);
-  state.entries = all.map(fromRow);
+  state.entries = all.map(fromRow); state.mesPronto = `${state.cid}|${y}-${m}`; state.mesFalhou = '';
   mesNaTela = `${state.cid}|${y}-${m}`;
   juntarFila();
   return true;
 }
-async function fetchAllEntries(){
-  const all = [];
-  const PAGE = 1000;
+// o servidor devolve no máximo 1.000 linhas por pedido: busca em partes (a consulta precisa ter ordem fixa, terminando no id)
+async function todasLinhas(consulta){
+  const all = [], PAGE = 1000;
   for (let from = 0; ; from += PAGE){
-    const { data, error } = await sb.from('lancamentos').select(COLS).eq('controle_id', state.cid)
-      .order('data', { ascending: true }).range(from, from + PAGE - 1);
-    if (error) return null;
+    const { data, error } = await consulta().range(from, from + PAGE - 1);
+    if (error) return { data: null, error };
     all.push(...data);
-    if (data.length < PAGE) break;
+    if (data.length < PAGE) return { data: all, error: null };
   }
+}
+async function fetchAllEntries(){
+  const { data: all, error } = await todasLinhas(() => sb.from('lancamentos').select(COLS).eq('controle_id', state.cid).order('data', { ascending: true }).order('id'));
+  if (error) return null;
   return all.map(fromRow);
 }
 async function refresh(){ const [ok] = await Promise.all([loadEntries(), loadContas(), loadMetas(), loadInvest(), loadCategorias(), loadCartoes()]); if (ok){ fillCats(); render(); } }
@@ -674,12 +691,14 @@ $('importLocal').onclick = async () => {
 // Mesmo formato do confirm() do navegador: 1ª parte vira o título, o resto o texto.
 const PERIGO = ['Excluir','Remover','Sair','Desfazer','Encerrar','Retirar','Resgatar','Vender','Apagar'];
 // pede um texto numa janela do app (no lugar da caixinha do navegador). Devolve o texto ou null.
-function pedirTexto(titulo, texto, { rotulo = '', valor = '', placeholder = '', okTxt = 'Confirmar', tipo = 'text', modo = '', vazioOk = false, perigo = false } = {}){
+function pedirTexto(titulo, texto, { rotulo = '', valor = '', placeholder = '', okTxt = 'Confirmar', tipo = 'text', modo = '', vazioOk = false, perigo = false, dinheiro = false } = {}){
   return new Promise(res => {
     $('confTitle').textContent = titulo;
     $('confText').textContent = texto || ''; $('confText').hidden = !texto;
     $('confCampo').hidden = false; $('confLabel').textContent = rotulo; $('confLabel').hidden = !rotulo;
     const inp = $('confInput'); inp.type = tipo; inp.value = valor; inp.placeholder = placeholder;
+    if (dinheiro) inp.setAttribute('data-dinheiro', ''); else inp.removeAttribute('data-dinheiro');   // mesma máscara dos outros campos de valor
+    if (dinheiro) modo = 'numeric';
     if (modo) inp.setAttribute('inputmode', modo); else inp.removeAttribute('inputmode');
     inp.autocomplete = tipo === 'password' ? 'new-password' : 'off';
     $('confYes').textContent = okTxt; $('confYes').className = perigo ? 'btn btn-danger' : 'btn btn-primary';
@@ -691,7 +710,7 @@ function pedirTexto(titulo, texto, { rotulo = '', valor = '', placeholder = '', 
     };
     const ok = () => { const v = inp.value; if (!vazioOk && !v.trim()){ inp.focus(); return; } fim(v); };
     const fim = v => {
-      $('dlgConf').hidden = true; $('confCampo').hidden = true; inp.value = '';
+      $('dlgConf').hidden = true; $('confCampo').hidden = true; inp.value = ''; inp.removeAttribute('data-dinheiro');
       $('confYes').onclick = $('confNo').onclick = null;
       document.removeEventListener('keydown', tecla, true);
       res(v);
@@ -944,6 +963,18 @@ function aplicarVinc(mudou){
 }
 $('vinc').addEventListener('change', () => { $('error').hidden = true; aplicarVinc(true); });
 $('date').value = todayISO();
+// app aberto de um dia para o outro: a data do formulário acompanha o dia, a não ser que a pessoa tenha escolhido outra
+let diaDoForm = todayISO();
+$('date').addEventListener('input', () => { $('date').dataset.escolhida = '1'; });
+function acompanharDia(){
+  const hoje = todayISO(); if (hoje === diaDoForm) return;
+  const antes = diaDoForm; diaDoForm = hoje;
+  if ($('date').dataset.escolhida && $('date').value !== hoje) return;
+  if ($('date').value !== antes) return;
+  $('date').value = hoje; delete $('date').dataset.escolhida; $('date').dispatchEvent(new Event('change'));
+}
+setInterval(acompanharDia, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) acompanharDia(); });
 ['desc','amount'].forEach(id => $(id).addEventListener('input', () => { $('error').hidden = true; }));
 function showError(msg){ $('error').textContent = msg; $('error').hidden = false; }
 
@@ -1321,7 +1352,9 @@ async function rpArquivo(file){
   // o que já está lançado no controle (mesmo tipo, valor e data com até 1 dia de diferença)
   const datas = itens.map(i => i.data).sort();
   const dia = (iso, d) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + d); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
-  const { data: ja } = await sb.from('lancamentos').select('tipo,valor,data').eq('controle_id', state.cid).gte('data', dia(datas[0], -1)).lte('data', dia(datas[datas.length - 1], 1)).limit(2000);
+  const { data: ja, error: erroJa } = await todasLinhas(() => sb.from('lancamentos').select('tipo,valor,data').eq('controle_id', state.cid).gte('data', dia(datas[0], -1)).lte('data', dia(datas[datas.length - 1], 1)).order('data').order('id'));
+  // sem saber o que já está lançado, tudo pareceria novo e entraria em dobro: para aqui
+  if (erroJa){ rp.itens = []; rp.aviso = '⚠️ Não consegui conferir o que já está lançado, então parei para não lançar em dobro. Confira a internet e escolha o arquivo de novo.'; return renderRapido(); }
   const usados = new Set();
   rp.itens = itens.map(i => {
     const type = cartao ? (i.valor > 0 ? 'exp' : 'inc') : (i.valor < 0 ? 'exp' : 'inc');
@@ -1440,11 +1473,8 @@ async function jaLancados(itens){
   if (!ok.length || !state.cid) return itens.map(() => false);
   const dia = (iso, d) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + d); return isoDe(x); };
   const datas = ok.map(i => i.data).sort();
-  let banco = [];
-  try {
-    const { data } = await sb.from('lancamentos').select('id,tipo,valor,data').eq('controle_id', state.cid).gte('data', dia(datas[0], -1)).lte('data', dia(datas[datas.length - 1], 1)).limit(2000);
-    banco = data || [];
-  } catch(e){}
+  const { data: banco, error } = await todasLinhas(() => sb.from('lancamentos').select('id,tipo,valor,data').eq('controle_id', state.cid).gte('data', dia(datas[0], -1)).lte('data', dia(datas[datas.length - 1], 1)).order('data').order('id'));
+  if (error) return null;   // não deu para conferir
   const pool = banco.map(x => ({ tipo: x.tipo, valor: Number(x.valor), data: x.data }))
     .concat((rp.itens || []).map(x => ({ tipo: x.type, valor: x.amount, data: x.date })));
   const usados = new Set();
@@ -1473,13 +1503,13 @@ async function rpEnviarIA(blob, mime){
     if (!r.itens.length){ rp.aviso = 'Não achei nenhum valor. Tente uma foto mais nítida, ou escreva o gasto (não gastou sua leitura).'; return; }
     // já lançado? (mesmo tipo e valor, data com até 1 dia de diferença; cada lançamento do app serve para uma linha só)
     const ja = await jaLancados(r.itens.map(i => ({ tipo: i.tipo, valor: i.valor, data: i.data })));
-    const novos = r.itens.map((i, n) => ({ ...rpItem({ type: i.tipo, desc: i.descricao, amount: i.valor, date: i.data, cat: i.categoria, dup: ja[n],
+    const novos = r.itens.map((i, n) => ({ ...rpItem({ type: i.tipo, desc: i.descricao, amount: i.valor, date: i.data, cat: i.categoria, dup: !!(ja && ja[n]),
       nota: i.confianca === 'baixa' ? 'A IA ficou em dúvida aqui: confira valor e data.' : '' }) }));
-    novos.forEach(i => { i.sel = !i.dup; });
+    novos.forEach(i => { i.sel = !!ja && !i.dup; });   // não deu para conferir os repetidos: vem tudo desmarcado
     rp.itens.push(...novos);
     await rpLigarContas();
     const nd = novos.filter(i => i.dup).length;
-    rp.aviso = `🕵️ A IA leu ${r.itens.length > 1 ? `${r.itens.length} lançamentos` : '1 lançamento'}.${nd ? ` ${nd === 1 ? '1 parece já lançado (desmarcado)' : `${nd} parecem já lançados (desmarcados)`}.` : ''} Confira antes de lançar.`;
+    rp.aviso = `🕵️ A IA leu ${r.itens.length > 1 ? `${r.itens.length} lançamentos` : '1 lançamento'}.${nd ? ` ${nd === 1 ? '1 parece já lançado (desmarcado)' : `${nd} parecem já lançados (desmarcados)`}.` : ''} ${ja ? 'Confira antes de lançar.' : '⚠️ Não consegui conferir o que já está lançado: marque só o que ainda não lançou.'}`;
   } catch { rp.aviso = 'Não consegui ler agora. Tente de novo daqui a pouco.'; }
   finally { rp.lendo = false; renderRapido(); }
 }
@@ -1492,19 +1522,28 @@ async function rpIaArquivo(file){
   }
   toast('Use foto, print ou PDF.');
 }
+// fechou a janela: solta o microfone e joga fora o que foi gravado (não vai para a IA)
+function rpPararMicrofone(){
+  if (rp.ouvindo){ const o = rp.ouvindo; o.onend = null; rp.ouvindo = null; try { o.abort(); } catch {} }
+  const g = rp.gravador; if (!g) return;
+  g.descartar = true; if (g.state === 'recording') g.stop();
+}
 async function rpGravar(){
   if (rp.gravador){ if (rp.gravador.state === 'recording') rp.gravador.stop(); return; }
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('Este navegador não grava áudio. Use o microfone do teclado na aba "Texto ou voz".');
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
   catch { return toast('Libere o microfone para o app nas configurações do navegador.'); }
+  if (dlg2.tipo !== 'rapido'){ stream.getTracks().forEach(t => t.stop()); return; }   // fechou antes de liberar o microfone
   const rec = new MediaRecorder(stream), partes = [];
   rec.ondataavailable = e => { if (e.data.size) partes.push(e.data); };
   rec.onstop = async () => {
     stream.getTracks().forEach(t => t.stop()); clearTimeout(rp.gravaFim); rp.gravador = null;
+    if (rec.descartar) return;
     const bruto = new Blob(partes, { type: (rec.mimeType || 'audio/webm').split(';')[0] });
     if (bruto.size < 2000){ renderRapido(); return toast('Não ouvi nada. Tente de novo falando perto do celular.'); }
     let wav = null; try { wav = await paraWav(bruto); } catch {}
+    if (dlg2.tipo !== 'rapido') return;
     rpEnviarIA(wav || bruto, wav ? 'audio/wav' : bruto.type);
   };
   rec.start(); rp.gravador = rec;
@@ -1752,6 +1791,7 @@ $('selExcluir').onclick = async () => {
     const [mm, im] = await Promise.all([
       sb.from('meta_movs').select('lancamento_id').in('lancamento_id', parte),
       sb.from('inv_movs').select('lancamento_id').in('lancamento_id', parte)]);
+    if ([mm, im].some(erroDeVinculo)) return toast('Não consegui conferir se algum veio de Metas ou Investimentos. Tente de novo em instantes.');
     [mm, im].forEach(r => (r.data || []).forEach(x => presos.add(x.lancamento_id)));
   }
   const vai = ids.filter(id => !presos.has(id));
@@ -1781,6 +1821,7 @@ async function excluirLanc(id){
   }
   // meta e investimento: excluir só a saída deixaria o dinheiro contado lá (conta e fatura voltam a ficar em aberto sozinhas)
   const vinc = ent ? await vinculoDoLanc(id) : null;
+  if (vinc === SEM_CONFERIR) return toast(vinc);
   if (vinc && /meta|investimento/.test(vinc)) return toast(`${vinc} Para excluir, desfaça o movimento na aba ${vinc.includes('meta') ? 'Metas' : 'Investimentos'}: o lançamento sai junto.`);
   if (ent && !await confirmar(`Excluir este lançamento?
 
@@ -1797,6 +1838,9 @@ ${ent.desc} · ${ent.type === 'inc' ? '+' : '−'} ${brl(ent.amount)}`)) return;
    Pagamento de conta ou de fatura, meta e investimento guardam o lançamento que criaram. Editar o valor aqui deixaria
    os dois diferentes; excluir o de meta ou investimento deixaria o dinheiro contado lá e sumido daqui.
    Devolve a frase que explica de onde veio (ou null). */
+const SEM_CONFERIR = 'Não consegui conferir se esse lançamento veio de outra aba. Tente de novo em instantes.';
+// tabela que ainda não existe no banco não conta como falha (não há como ter vínculo com ela)
+const erroDeVinculo = r => !!(r && r.error) && !['42P01','PGRST205'].includes(r.error.code);
 async function vinculoDoLanc(id){
   const nomeDe = (lista, x) => { const o = (lista || []).find(y => y.id === x); return o ? ` "${o.nome}"` : ''; };
   const [pg, mm, pf, im] = await Promise.all([
@@ -1805,6 +1849,7 @@ async function vinculoDoLanc(id){
     sb.from('pag_faturas').select('cartao_id').eq('lancamento_id', id).limit(1),
     sb.from('inv_movs').select('investimento_id').eq('lancamento_id', id).limit(1)
   ]);
+  if ([pg, mm, pf, im].some(erroDeVinculo)) return SEM_CONFERIR;
   const tem = r => r && r.data && r.data.length ? r.data[0] : null;
   let x;
   if ((x = tem(pg))) return `Esse lançamento é o pagamento da conta${nomeDe(state.contas, x.conta_id)}.`;
@@ -1819,6 +1864,7 @@ async function openLancEdit(id){
   const ent = state.entries.find(x => x.id === id); if (!ent) return;
   // lançamentos criados por conta, fatura, meta ou investimento mudam por lá, para os valores não ficarem diferentes
   const v = await vinculoDoLanc(id);
+  if (v === SEM_CONFERIR) return toast(v);
   if (v) return toast(`${v} Para mudar, ${v.includes('meta') ? 'desfaça o movimento na aba Metas' : v.includes('investimento') ? 'desfaça o movimento na aba Investimentos' : v.includes('fatura') ? 'desfaça o pagamento na aba Cartões' : 'desfaça o pagamento na aba Contas a pagar'}.`);
   const tipoBtn = (t, lab) => `<button type="button" data-letipo="${t}" aria-pressed="${ent.type === t}">${lab}</button>`;
   const rep = repetidosDoMes(state.entries.filter(x => x.date.slice(0, 7) === ent.date.slice(0, 7)))[id];
@@ -1871,7 +1917,7 @@ $('dlg2Body').addEventListener('click', async e => {
 
 $('ctrlSelect').addEventListener('change', async e => {
   selectControle(e.target.value);
-  state.entries = []; state.members = []; state.contas = []; state.pags = []; state.partes = {}; state.cmeses = {}; state.metas = []; state.metaMovs = []; state.invs = []; state.invMovs = [];
+  state.entries = []; state.members = []; state.contas = []; state.pags = []; state.partes = {}; state.cmeses = {}; state.metas = []; state.metaMovs = []; state.invs = []; state.invMovs = []; state.cartoes = []; state.compras = []; state.pagFat = [];
   render();
   await loadMembers(); await refresh();
 });
@@ -1919,7 +1965,7 @@ $('ctrlDel').onclick = async () => {
   if (res.error) return toast(rpcMsg(res.error));
   state.cid = null; try { localStorage.removeItem(ctrlKey()); } catch(err){}
   toast(ex ? 'Controle excluído.' : `Você saiu de "${c.nome}".`);
-  state.entries = []; state.members = []; state.contas = []; state.pags = []; state.partes = {}; state.cmeses = {}; state.metas = []; state.metaMovs = []; state.invs = []; state.invMovs = [];
+  state.entries = []; state.members = []; state.contas = []; state.pags = []; state.partes = {}; state.cmeses = {}; state.metas = []; state.metaMovs = []; state.invs = []; state.invMovs = []; state.cartoes = []; state.compras = []; state.pagFat = [];
   await loadControles(); await loadMembers(); await refresh();
 };
 
@@ -2040,6 +2086,9 @@ function renderCtrlBar(){
   $('sideCtrlInfo').textContent = !c ? '' : c.pessoal ? 'Pessoal · só você vê' : `Compartilhado · ${plural(c.participantes,'pessoa')}`;
 }
 
+// o mês pedido ainda não chegou do servidor: mostra "Carregando…" em vez de R$ 0,00
+const mesCarregando = () => !!state.cid && state.mesPronto !== `${state.cid}|${state.y}-${state.m}`;
+const mesFalhou = () => state.mesFalhou === `${state.cid}|${state.y}-${state.m}`;
 function render(){
   agendarInicio();
   cacheDaTela();
@@ -2064,6 +2113,11 @@ function render(){
     : bal >= 0 ? `Sobrou ${inc ? Math.round(bal/inc*100) : 0}% do que entrou` : 'Gastou mais do que entrou';
   $('balCard').classList.toggle('neg', bal < 0);
   $('balCard').classList.toggle('pos', bal > 0);   // saldo positivo verde, negativo vermelho
+
+  if (mesCarregando()){
+    const t = mesFalhou() ? 'Não carregou' : 'Carregando…';
+    ['inc','exp','bal'].forEach(k => { $(k + 'Val').textContent = '…'; $(k + 'Note').textContent = t; });
+  }
 
   const limit = state.budget;
   $('budget').hidden = !(limit > 0);
@@ -2095,6 +2149,7 @@ function render(){
   $('empty').hidden = shown.length > 0;
   $('empty').textContent = busca ? `Nada encontrado para “${state.busca.trim()}” neste mês.` : fc ? `Nenhum gasto em ${rotuloCat(fc)} neste mês.` : !f ? 'Nenhum lançamento neste mês. Use o formulário acima para adicionar o primeiro.'
     : f === 'inc' ? 'Nenhuma entrada neste mês.' : 'Nenhuma saída neste mês.';
+  if (!shown.length && mesCarregando()) $('empty').textContent = mesFalhou() ? 'Não foi possível carregar este mês. Troque de mês ou recarregue a página para tentar de novo.' : 'Carregando…';
   let diaAnt = '';
   const dups = repetidosDoMes(month);
   state.shownSel = shown.filter(e => currentUser && e.uid === currentUser.id && !e.pend).map(e => e.id);
@@ -2156,7 +2211,7 @@ function render(){
         <span style="font-variant-numeric:tabular-nums;color:var(--muted);">${brl(v)} · ${pctCats[ci]}%</span>
       </div>
       <div style="height:6px;background:var(--track);border-radius:999px;overflow:hidden;"><div style="height:100%;width:${max ? v/max*100 : 0}%;background:var(--accent);border-radius:999px;"></div></div>
-    </button>`).join('') : '<span style="font-size:14px;color:var(--muted);">Sem gastos neste mês.</span>';
+    </button>`).join('') : `<span style="font-size:14px;color:var(--muted);">${mesCarregando() ? (mesFalhou() ? 'Não carregou.' : 'Carregando…') : 'Sem gastos neste mês.'}</span>`;
   if (guardadoMes > 0) $('cats').insertAdjacentHTML('beforeend', `
     <div class="guardado-mes">
       <div style="display:flex;justify-content:space-between;gap:var(--space-3);font-size:14px;">
@@ -2440,9 +2495,11 @@ function renderInicio(){
     const linha = sparkPath(serie, 200, 70);
     const cor = bal < 0 ? 'var(--out)' : 'var(--green)';
     $('inSaldoSpark').innerHTML = linha && month.length > 1 ? `<defs><linearGradient id="inGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${bal < 0 ? '#d93f3f' : '#1f9d55'}" stop-opacity=".28"/><stop offset="1" stop-color="${bal < 0 ? '#d93f3f' : '#1f9d55'}" stop-opacity="0"/></linearGradient></defs><path d="${linha} L200 70 L0 70Z" fill="url(#inGrad)"/><path d="${linha}" fill="none" stroke="${cor}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>` : ''; }
+  if (mesCarregando()){ $('inSaldo').textContent = '…'; $('inSaldoNote').textContent = mesFalhou() ? 'Não carregou' : 'Carregando…'; }
   // entradas e saídas
   $('inEntrou').textContent = brl(inc); $('inEntrouNote').textContent = plural(incs.length, 'lançamento');
   $('inSaiu').textContent = brl(exp); $('inSaiuNote').textContent = plural(exps.length, 'lançamento');
+  if (mesCarregando()) ['inEntrou','inSaiu'].forEach(k => { $(k).textContent = '…'; $(k + 'Note').textContent = ''; });
   $('inSaldoCard').hidden = $('inEsCard').hidden = !modOn('lanc');
   // precisa da sua atenção
   const itens = itensAtencao();
@@ -2710,6 +2767,14 @@ function renderContas(){
     : minhas.length ? `Minha parte: falta ${brl(minhaFalta)}`
     : `${plural(nTot - pagas, 'conta')} em aberto`;
 
+  // os pagamentos deste mês ainda não chegaram: não dá para dizer o que falta pagar
+  if (state.contas.length && !state.pagsMeses.includes(mk)){
+    ['billTotal','billPaid','billLeft'].forEach(id => { $(id).textContent = '…'; $(id + 'Note').textContent = ''; });
+    $('billLeftNote').textContent = 'Carregando…';
+    $('billList').innerHTML = ''; $('vnRegua').hidden = true;
+    $('billEmpty').hidden = false; $('billEmpty').textContent = 'Carregando…';
+    renderDividas(); return;
+  }
   $('billEmpty').hidden = nTot > 0;
   $('billEmpty').textContent = 'Nenhuma conta neste mês. Toque em "Nova conta" para cadastrar aluguel, luz, cartão…';
   const grupoDe = i => i.paid ? 'Pagas' : (i.mk !== mk || i.st === 'late') ? 'Vencidas' : 'Próximas';
@@ -2730,7 +2795,7 @@ function renderContas(){
       : i.pago > 0 ? '<span class="tag tag-neutral">Parcial</span>' : '';
     const linha2 = [esc(rotuloCat(c.categoria)), `vence ${ddmm(i.due)}`, (!i.paid && i.pago > 0) ? `pago ${brl(i.pago)} de ${brl(i.total)}` : ''].filter(Boolean).join(' · ');
     return cab + `
-    <div class="bill ${i.mk !== mk ? 'late' : i.st}" data-bill="${esc(c.id)}">
+    <div class="bill ${i.mk !== mk ? 'late' : i.st}" data-bill="${esc(c.id)}" data-mk="${esc(i.mk)}">
       <div class="bill-day"><b>${i.due.getDate()}</b><small>${MES_CURTO[i.due.getMonth()]}</small></div>
       <div style="min-width:0;">
         <div class="bill-name">${esc(c.nome)} ${c.tipo === 'parcelada' ? parcelaTag(i.n, c.parcelas) : `<span class="tag tag-neutral">${tipoTxt(i)}</span>`}${dvd ? ' <span class="tag tag-divida">Dívida</span>' : ''}</div>
@@ -2752,7 +2817,7 @@ $('billList').addEventListener('click', e => {
   const pay = e.target.closest('[data-pay]');
   if (pay) return openPay(pay.dataset.pay, pay.dataset.mk);
   const row = e.target.closest('[data-bill]');
-  if (row) openBill(row.dataset.bill);
+  if (row) openBill(row.dataset.bill, row.dataset.mk);
 });
 $('billNew').onclick = () => openBillForm(null);
 $('ctrlShare').onclick = async () => {
@@ -2776,7 +2841,7 @@ function openDlg2(kicker, title, html, ctx){
   $('dlg2').classList.toggle('compacto', !!(ctx && ctx.compacto));
   dlg2 = ctx || {};
 }
-function closeDlg2(){ $('dlg2').hidden = true; dlg2 = {}; if (typeof pararEspera === 'function') pararEspera(); }
+function closeDlg2(){ rpPararMicrofone(); $('dlg2').hidden = true; dlg2 = {}; if (typeof pararEspera === 'function') pararEspera(); }
 $('dlg2Close').onclick = closeDlg2;
 // com uma janela aberta, a tela de trás não rola junto
 const travaFundo = () => document.documentElement.classList.toggle('travado', !$('dlg').hidden || !$('dlg2').hidden || !$('drawer').hidden || !$('dlgConf').hidden);
@@ -2820,9 +2885,9 @@ function openPay(id, mkOutro){
     { tipo: 'pay', id, mk });
 }
 
-function openBill(id){
+function openBill(id, mkOutro){
   const c = findConta(id); if (!c) return closeDlg2();
-  const mk = mkey(state.y, state.m);
+  const mk = mkOutro || mkey(state.y, state.m);   // dívida atrasada de outro mês abre no mês dela
   if (!ocorre(c, mk)) return closeDlg2();
   const i = instancia(c, mk);
   const mine = c.criado_por === myId();
@@ -3090,7 +3155,7 @@ $('dlg2Body').addEventListener('click', async e => {
   const b = e.target.closest('[data-act]');
   if (!b) return;
   const a = b.dataset.act, id = dlg2.id, mk = dlg2.mk;
-  if (a.startsWith('pf') || a.startsWith('mm') || a.startsWith('iv') || a.startsWith('le')) return;   // perfil e metas têm o próprio tratamento
+  if (a.startsWith('pf') || a.startsWith('mm') || a.startsWith('iv') || a.startsWith('le') || a.startsWith('bot') || a.startsWith('dup')) return;   // perfil, metas, Detetive e repetidos têm o próprio tratamento
   const c = findConta(id);
   let res;
   if (a === 'confirmPay'){
@@ -3104,7 +3169,7 @@ $('dlg2Body').addEventListener('click', async e => {
     return refresh();
   }
   if (!c) return closeDlg2();
-  if (a === 'pay') return openPay(id);
+  if (a === 'pay') return openPay(id, mk);
   if (a === 'edit') return openBillForm(c);
   if (a === 'undo'){
     if (!await confirmar('Desfazer este pagamento?\n\nA saída que ele criou em Lançamentos também será apagada.')) return;
@@ -3112,18 +3177,18 @@ $('dlg2Body').addEventListener('click', async e => {
     res = await sb.rpc('desfazer_pagamento', { pag: b.dataset.id });
     if (res.error){ b.disabled = false; return toast(rpcMsg(res.error)); }
     toast('Pagamento desfeito.', true);
-    await refresh(); return openBill(id);
+    await refresh(); return openBill(id, mk);
   }
   if (a === 'monthVal'){
     const i = instancia(c, mk);
-    const v = await pedirTexto(`Valor só em ${mlabel(mk)}`, `Deixe em branco para voltar ao valor normal (${brl(Number(c.valor))}).`, { rotulo: `Valor de "${c.nome}" (R$)`, valor: num(i.total), modo: 'decimal', okTxt: 'Salvar', vazioOk: true });
+    const v = await pedirTexto(`Valor só em ${mlabel(mk)}`, `Deixe em branco para voltar ao valor normal (${brl(Number(c.valor))}).`, { rotulo: `Valor de "${c.nome}" (R$)`, valor: num(i.total), dinheiro: true, okTxt: 'Salvar', vazioOk: true });
     if (v === null) return;
     const val = v.trim() ? parseAmount(v) : null;
     if (val !== null && !(val > 0)) return toast('Informe um valor maior que zero.');
     res = await sb.rpc('valor_do_mes', { conta: id, p_mes: mk, p_valor: val });
     if (res.error) return toast(rpcMsg(res.error));
     if (await loadContas()) renderContas();
-    return openBill(id);
+    return openBill(id, mk);
   }
   if (a === 'end'){
     if (!await confirmar(`Encerrar "${c.nome}" a partir de ${mlabel(mk)}?\n\nEla deixa de aparecer deste mês em diante. Os meses anteriores continuam como estão.`)) return;
@@ -3164,7 +3229,7 @@ async function loadMetas(){
   const cid = state.cid;
   const [m, v] = await Promise.all([
     sb.from('metas').select('*').eq('controle_id', cid).order('criado_em'),
-    sb.from('meta_movs').select('id,meta_id,user_id,tipo,valor,data,lancamento_id,criado_em').eq('controle_id', cid).order('data').order('criado_em')
+    todasLinhas(() => sb.from('meta_movs').select('id,meta_id,user_id,tipo,valor,data,lancamento_id,criado_em').eq('controle_id', cid).order('data').order('criado_em').order('id'))
   ]);
   if (seq !== metasSeq) return false;
   if (m.error || v.error){
@@ -3577,7 +3642,7 @@ async function loadInvest(){
   const cid = state.cid;
   const [i, m] = await Promise.all([
     sb.from('investimentos').select('*').eq('controle_id', cid).order('criado_em'),
-    sb.from('inv_movs').select('id,investimento_id,user_id,tipo,valor,quantidade,data,lancamento_id,criado_em').eq('controle_id', cid).order('data').order('criado_em')
+    todasLinhas(() => sb.from('inv_movs').select('id,investimento_id,user_id,tipo,valor,quantidade,data,lancamento_id,criado_em').eq('controle_id', cid).order('data').order('criado_em').order('id'))
   ]);
   if (seq !== invSeq) return false;
   if (i.error || m.error){
@@ -4067,9 +4132,9 @@ O valor sai deste investimento.`)) return;
   if (a === 'ivResgate') return openInvMov(id, 'resgate');
   if (a === 'ivSaldo') return openInvMov(id, 'saldo');
   if (a === 'ivCotacao'){
-    const v = await pedirTexto('Atualizar cotação', '', { rotulo: `Cotação de hoje de ${inv.ticker || inv.nome} (R$ por unidade)`, valor: inv.cotacao ? num(Number(inv.cotacao)) : '', modo: 'decimal', okTxt: 'Salvar' });
+    const v = await pedirTexto('Atualizar cotação', '', { rotulo: `Cotação de hoje de ${inv.ticker || inv.nome} (R$ por unidade)`, valor: inv.cotacao ? Number(inv.cotacao).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : '', modo: 'decimal', okTxt: 'Salvar' });
     if (v === null) return;
-    const p = parseAmount(v); if (!(p > 0)) return toast('Informe um preço maior que zero.');
+    const p = lerCotacao(v); if (!(p > 0)) return toast('Informe um preço maior que zero.');
     res = await sb.rpc('atualizar_cotacao', { inv: id, p_preco: p });
     if (res.error) return toast(rpcMsg(res.error));
     await loadInvest(); renderInvest(); return openInv(id);
@@ -4237,8 +4302,8 @@ async function loadCartoes(){
   const cid = state.cid;
   const [a, b, c] = await Promise.all([
     sb.from('cartoes').select('id,nome,banco,icone,fecha,vence,limite,oculto,criado_por').eq('controle_id', cid).order('criado_em'),
-    sb.from('compras_cartao').select('id,cartao_id,user_id,descricao,categoria,valor,parcelas,data,fatura' + (state.cart2 !== false ? ',parcela_ini,ajuste' : '') + (state.cart2 !== false && state.cart4 !== false ? ',lote,pular' : '')).eq('controle_id', cid).order('data', { ascending: false }),
-    sb.from('pag_faturas').select('id,cartao_id,mes,user_id,valor,data').eq('controle_id', cid).order('criado_em')
+    todasLinhas(() => sb.from('compras_cartao').select('id,cartao_id,user_id,descricao,categoria,valor,parcelas,data,fatura' + (state.cart2 !== false ? ',parcela_ini,ajuste' : '') + (state.cart2 !== false && state.cart4 !== false ? ',lote,pular' : '')).eq('controle_id', cid).order('data', { ascending: false }).order('id')),
+    todasLinhas(() => sb.from('pag_faturas').select('id,cartao_id,mes,user_id,valor,data').eq('controle_id', cid).order('criado_em').order('id'))
   ]);
   if (seq !== cartSeq) return false;
   // banco ainda sem o SQL "cartões parte 2": segue sem parcela inicial e sem saldo anterior
@@ -4333,7 +4398,7 @@ function renderCartoes(){
   const shared = isShared();
   $('kcCompras').innerHTML = parcelas.length ? parcelas.map(p => {
     const c = p.c, k = findCartao(c.cartao_id), pode = podeCompra(c);
-    const meta = [c.ajuste ? 'saldo anterior' : `${c.data.slice(8, 10)}/${c.data.slice(5, 7)}`, c.ajuste ? '' : esc(rotuloCat(c.categoria)),
+    const meta = [c.ajuste ? (Number(c.valor) < 0 ? 'estorno' : 'saldo anterior') : `${c.data.slice(8, 10)}/${c.data.slice(5, 7)}`, c.ajuste ? '' : esc(rotuloCat(c.categoria)),
       c.parcelas > 1 ? `${p.n}/${c.parcelas}` : '', !state.kcSel && k ? esc(k.nome) : '', shared ? esc(quem(c.user_id)) : '',
       `fatura ${mesCurtoAno(faturaDaParcela(c, p.n))}`].filter(Boolean).join(' · ');
     return `<div class="kc-compra${pode ? ' pode' : ''}"${pode ? ` data-kc-compra="${esc(c.id)}" data-n="${p.n}" role="button" tabindex="0"` : ''}>
@@ -4433,7 +4498,7 @@ function renderTodasCompras(){
     const cab = m !== mesAtual ? `<div class="kc-mes-tit">${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}</div>` : '';
     mesAtual = m;
     const resto = aCair(c);
-    const parc = c.ajuste ? `saldo anterior · fatura ${mesCurtoAno(c.fatura)}`
+    const parc = c.ajuste ? `${Number(c.valor) < 0 ? 'estorno' : 'saldo anterior'} · fatura ${mesCurtoAno(c.fatura)}`
       : c.parcelas > 1 ? `${c.parcelas}x de ${brl(valorParcela(c, 1))}` + (iniDe(c) > 1 ? ` (desde a ${iniDe(c)}ª)` : '') + (resto.n ? ` · faltam ${resto.n}` : ' · quitada')
       : 'à vista';
     const meta = [c.ajuste ? '' : `${c.data.slice(8, 10)}/${c.data.slice(5, 7)}/${c.data.slice(2, 4)}`, k ? `${esc(iconeCartao(k))} ${esc(k.nome)}` : '',
@@ -4639,7 +4704,10 @@ $('dlg2Body').addEventListener('change', e => {
 $('dlg2Body').addEventListener('click', async e => {
   if (dlg2.tipo !== 'lote') return;
   const ed = e.target.closest('[data-lt-edit]');
-  if (ed){ closeDlg2(); return openCompra(ed.dataset.ltEdit, null, lt.lote); }
+  if (ed){
+    const c = (state.compras || []).find(x => x.id === ed.dataset.ltEdit); closeDlg2();
+    return c && c.ajuste ? openAjuste(c.cartao_id, c.fatura, c) : openCompra(ed.dataset.ltEdit, null, lt.lote);
+  }
   const del = e.target.closest('[data-lt-del]');
   if (del){
     const c = (state.compras || []).find(x => x.id === del.dataset.ltDel); if (!c) return;
@@ -4731,20 +4799,20 @@ function kpInfo(){
 }
 function openAjuste(kid, mk, c){
   const k = findCartao(kid); if (!k) return;
-  const i = infoFatura(k, mk);
+  const i = infoFatura(k, mk), est = !!c && Number(c.valor) < 0;   // estorno: valor negativo na fatura
   const outros = i.parcelas.filter(p => !p.c.ajuste).reduce((s, p) => s + p.valor, 0);
-  openDlg2(`Ajustar · ${mlabel(mk)}`, `${iconeCartao(k)} ${k.nome} · fatura de ${MONTHS[Number(mk.slice(5, 7)) - 1].toLowerCase()}`, `
-    <p class="hint" style="margin:0;">Começou a usar o app com a fatura já andando? Coloque aqui o valor que já estava nela, sem lançar compra por compra. Ele aparece como "Saldo anterior".</p>
+  openDlg2(`${est ? 'Estorno' : 'Ajustar'} · ${mlabel(mk)}`, `${iconeCartao(k)} ${k.nome} · fatura de ${MONTHS[Number(mk.slice(5, 7)) - 1].toLowerCase()}`, `
+    <p class="hint" style="margin:0;">${est ? 'Dinheiro que o cartão devolveu. Este valor é descontado da fatura.' : 'Começou a usar o app com a fatura já andando? Coloque aqui o valor que já estava nela, sem lançar compra por compra. Ele aparece como "Saldo anterior".'}</p>
     <div class="dlg-sec">
       <div class="kv"><span>Compras lançadas no app</span><b>${brl(r2(outros))}</b></div>
       <div class="kv"><span>Total da fatura agora</span><b>${brl(i.total)}</b></div>
       <div class="kv"><span>Vencimento</span><b>${ddmm(i.vence)}</b></div>
     </div>
-    <div class="field"><label for="kaValor">Saldo anterior (R$)</label><input class="input" id="kaValor" inputmode="numeric" data-dinheiro placeholder="800,00" value="${c ? num(Number(c.valor)) : ''}" style="font-variant-numeric:tabular-nums;"></div>
-    <div class="field"><label for="kaDesc">Descrição (opcional)</label><input class="input" id="kaDesc" maxlength="200" autocomplete="off" placeholder="Saldo anterior da fatura" value="${c && c.descricao !== 'Saldo anterior da fatura' ? esc(c.descricao) : ''}"></div>
+    <div class="field"><label for="kaValor">${est ? 'Valor do estorno' : 'Saldo anterior'} (R$)</label><input class="input" id="kaValor" inputmode="numeric" data-dinheiro placeholder="800,00" value="${c ? num(Math.abs(Number(c.valor))) : ''}" style="font-variant-numeric:tabular-nums;"></div>
+    <div class="field"><label for="kaDesc">Descrição (opcional)</label><input class="input" id="kaDesc" maxlength="200" autocomplete="off" placeholder="${est ? 'Estorno' : 'Saldo anterior da fatura'}" value="${c && c.descricao !== 'Saldo anterior da fatura' ? esc(c.descricao) : ''}"></div>
     <span class="hint" id="kaErro" style="color:var(--alerta);" hidden></span>
     <button class="btn btn-primary" type="button" data-kc-salvarajuste style="min-height:44px;">${c ? 'Salvar' : 'Adicionar à fatura'}</button>
-    ${c ? '<button class="btn btn-ghost" type="button" data-kc-excluirajuste style="color:var(--alerta);">Tirar o saldo anterior</button>' : ''}`,
+    ${c ? `<button class="btn btn-ghost" type="button" data-kc-excluirajuste style="color:var(--alerta);">${est ? 'Tirar o estorno' : 'Tirar o saldo anterior'}</button>` : ''}`,
     { tipo: 'kcajuste', kid, mk, c });
   setTimeout(() => $('kaValor').focus(), 0);
 }
@@ -4841,11 +4909,11 @@ $('dlg2Body').addEventListener('click', async e => {
       const v = parseAmount($('kaValor').value);
       if (!(v > 0)) return erro('Informe um valor maior que zero.');
       sv.disabled = true;
-      const { error } = await sb.rpc('salvar_ajuste_fatura', { p_id: ctx.c ? ctx.c.id : null, p_cartao: ctx.kid, p_mes: ctx.mk, p_valor: v, p_desc: $('kaDesc').value.trim() || null });
+      const { error } = await sb.rpc(ctx.c && Number(ctx.c.valor) < 0 ? 'salvar_estorno_fatura' : 'salvar_ajuste_fatura', { p_id: ctx.c ? ctx.c.id : null, p_cartao: ctx.kid, p_mes: ctx.mk, p_valor: v, p_desc: $('kaDesc').value.trim() || null });
       sv.disabled = false;
       if (error) return erro(rpcMsg(error));
       await loadCartoes(); closeDlg2(); render();
-      toast(`Saldo anterior de ${brl(v)} na fatura de ${mlabel(ctx.mk)}.`, true);
+      toast(`${ctx.c && Number(ctx.c.valor) < 0 ? 'Estorno' : 'Saldo anterior'} de ${brl(v)} na fatura de ${mlabel(ctx.mk)}.`, true);
       return;
     }
     if (e.target.closest('[data-kc-excluirajuste]') && ctx.c){
@@ -5870,7 +5938,7 @@ $('export').onclick = async () => {
     for (let n = iniDe(x) - 1; n < x.parcelas; n++){
       if (pulada(x, n + 1)) continue;
       const f = faturaDaParcela(x, n + 1);
-      linhasK.push([mBR(f.slice(0, 7)), k ? k.nome : '', x.ajuste ? '' : dBR(x.data), x.descricao, x.ajuste ? 'Saldo anterior' : x.categoria,
+      linhasK.push([mBR(f.slice(0, 7)), k ? k.nome : '', x.ajuste ? '' : dBR(x.data), x.descricao, x.ajuste ? (Number(x.valor) < 0 ? 'Estorno' : 'Saldo anterior') : x.categoria,
         x.ajuste ? '' : x.parcelas > 1 ? `${n + 1}/${x.parcelas}` : 'À vista',
         -valorParcela(x, n), Number(x.valor)].concat(shared ? [nameOf(x.user_id)] : []).concat([f]));
     }
@@ -6713,8 +6781,14 @@ const fiPalavras = t => new Set(PE().norm(t || '').split(/[^a-z0-9]+/).filter(w 
 function fiMarcarDuplicadas(k){
   const usados = new Set();
   const doApp = (state.compras || []).filter(c => c.cartao_id === k.id && !c.ajuste);
+  const estApp = (state.compras || []).filter(c => c.cartao_id === k.id && c.ajuste && Number(c.valor) < 0 && c.fatura === fi.mk);
   fi.itens.forEach(it => {
-    if (it.tipo !== 'compra'){ it.dup = false; return; }
+    if (it.tipo === 'pagamento'){ it.dup = false; return; }
+    if (it.tipo === 'estorno'){   // já importado: mesmo valor na mesma fatura
+      const c = estApp.find(x => !usados.has(x.id) && Math.abs(-Number(x.valor) - it.valor) <= 0.005), era = it.dup;
+      it.dup = !!c; if (c){ usados.add(c.id); it.sel = false; } else if (era) it.sel = true;
+      return;
+    }
     const pw = fiPalavras(it.desc);
     const cands = doApp.filter(c => !usados.has(c.id) && Number(c.parcelas) === it.parcelas
       && Math.abs(valorParcela(c, it.parcela - 1) - it.valor) <= 0.02
@@ -6732,7 +6806,7 @@ function fiMarcarDuplicadas(k){
 }
 function fiMontar(brutos){
   const k = fiCartao();
-  fi.itens = brutos.map(b => ({ ...b, dup: false, sel: b.tipo === 'compra' }));
+  fi.itens = brutos.map(b => ({ ...b, dup: false, sel: b.tipo !== 'pagamento' }));
   // fatura mais provável: onde cai a maioria das compras à vista
   const cont = {};
   fi.itens.filter(i => i.tipo === 'compra' && i.parcelas === 1 && i.data).forEach(i => { const m = faturaDaCompra(k, i.data); cont[m] = (cont[m] || 0) + 1; });
@@ -6775,14 +6849,15 @@ async function fiArquivoTexto(file){
     // na fatura, a maioria das linhas são compras: o sinal da maioria é o das compras
     const pos = itens.filter(i => i.valor > 0).length, sinal = pos >= itens.length - pos ? 1 : -1;
     const dic = await carregarDic(), cats = catsCtl(), E = PE();
-    fiMontar(itens.slice(0, 300).map(i => {
+    const cortadas = Math.max(0, itens.length - 1500);
+    fiMontar(itens.slice(0, 1500).map(i => {
       let p = fiParcela(i.desc, i.data);
       if (p.parcelas === 1 && i.parcTxt){ const q = fiParcela(' ' + i.parcTxt, i.data); if (q.parcelas > 1) p = { ...q, desc: p.desc }; }
       const desc = descBonita(p.desc), valor = Math.abs(i.valor);
       const tipo = Math.sign(i.valor) === sinal ? 'compra' : (/pagamento|pgto|pagto|pag fat/i.test(i.desc) ? 'pagamento' : 'estorno');
       return { tipo, desc, valor, data: i.data, cat: E.categorizar(desc, 'exp', cats, dic), parcela: p.parcela, parcelas: p.parcelas };
     }));
-    fi.aviso = '';
+    fi.aviso = cortadas ? `⚠️ O arquivo tem ${itens.length} linhas e só as primeiras 1.500 foram lidas: ${cortadas} ficaram de fora. Divida o arquivo para importar o resto.` : '';
   } catch { fi.aviso = 'Não consegui ler esse arquivo.'; }
   finally { fi.lendo = false; renderFatura(); }
 }
@@ -6817,21 +6892,21 @@ function openImportarFatura(){
 function renderFatura(){
   if (dlg2.tipo !== 'fatura') return;
   const k = fiCartao(), ativos = cartoesAtivos();
-  const marc = fi.itens.filter(i => i.sel && i.tipo === 'compra');
-  const tot = r2(marc.reduce((s, i) => s + i.valor, 0));
+  const marc = fi.itens.filter(i => i.sel && i.tipo === 'compra'), ests = fi.itens.filter(i => i.sel && i.tipo === 'estorno');
+  const tot = r2(marc.reduce((s, i) => s + i.valor, 0) - ests.reduce((s, i) => s + i.valor, 0));
   const nomeMk = mk => `${MONTHS[Number(mk.slice(5, 7)) - 1].toLowerCase()} de ${mk.slice(0, 4)}`;
   const linha = (i, n) => {
     const par = i.parcelas > 1, total = r2(i.valor * i.parcelas);
     const tag = i.tipo === 'pagamento' ? '<span class="fi-tag">Pagamento · ignorado</span>' : i.tipo === 'estorno' ? '<span class="fi-tag">Estorno</span>'
       : i.dup ? '<span class="fi-tag dup">Já cadastrada</span>' : par ? `<span class="fi-tag par">${i.parcela} de ${i.parcelas}</span>` : '<span class="fi-tag">À vista</span>';
-    const nota = i.tipo === 'estorno' ? 'Estorno: desconte pelo botão Ajustar da fatura' : i.tipo === 'pagamento' ? 'Não é compra' : i.dup ? 'Já está no app' : '';
+    const nota = i.tipo === 'pagamento' ? 'Não é compra' : i.dup ? 'Já está no app' : i.tipo === 'estorno' ? 'Desconta desta fatura' : '';
     const pode = i.tipo === 'compra';
     return `<tr class="${i.sel ? '' : 'off'}">
-      <td><input type="checkbox" data-fi-sel="${n}" ${i.sel ? 'checked' : ''} ${pode ? '' : 'disabled'} aria-label="Adicionar ${esc(i.desc)}"></td>
+      <td><input type="checkbox" data-fi-sel="${n}" ${i.sel ? 'checked' : ''} ${i.tipo === 'pagamento' ? 'disabled' : ''} aria-label="Adicionar ${esc(i.desc)}"></td>
       <td class="fi-dt">${esc(dvDia(i.data))}</td>
       <td>${esc(i.desc)}<small class="fi-dt2">${esc(dvDia(i.data))}</small>${nota ? `<small>${nota}</small>` : ''}${pode ? `<small><select data-fi-cat="${n}" aria-label="Categoria">${opcoesCat('exp', i.cat, false)}</select></small>` : ''}</td>
       <td>${tag}${pode ? `<small><input type="text" class="fi-par" data-fi-par="${n}" value="${i.parcela}/${i.parcelas}" aria-label="Parcela (ex.: 3/10)" inputmode="numeric"></small>` : ''}</td>
-      <td class="v">${i.tipo === 'estorno' ? '+ ' : ''}${brl(i.valor)}</td>
+      <td class="v">${i.tipo === 'estorno' ? '− ' : ''}${brl(i.valor)}</td>
       <td class="v fi-tot">${par ? brl(total) : '—'}</td></tr>`;
   };
   $('dlg2Body').innerHTML = `
@@ -6849,7 +6924,7 @@ function renderFatura(){
         <dt>1. Arquivo</dt><dd>No app do banco, baixe a fatura em <b>CSV</b> ou <b>OFX</b>${iaDisponivel ? ', ou use o <b>PDF</b> ou uma foto' : ''} e escolha aqui.</dd>
         <dt>2. Conferir</dt><dd>Aparece a lista das compras. Troque a categoria ou a parcela (ex.: <b>3/10</b>) se precisar.</dd>
         <dt>3. Parceladas</dt><dd>"3 de 10" entra como parcela 3 nesta fatura; as que faltam aparecem nas próximas.</dd>
-        <dt>4. Ficam de fora</dt><dd>Compras já cadastradas, estornos e o pagamento da fatura vêm desmarcados.</dd>
+        <dt>4. Ficam de fora</dt><dd>Compras já cadastradas e o pagamento da fatura vêm desmarcados. Estornos entram descontando do total.</dd>
         <dt>5. Salvar</dt><dd>Nada é salvo até você tocar em <b>Adicionar</b>.</dd>
       </dl>
       <div class="fi-gasto"><span class="fi-g ok">✓ CSV ou OFX: <b>não gasta</b> leitura de IA (é lido neste aparelho)</span>${iaDisponivel ? '<span class="fi-g ia">⚡ PDF ou foto: <b>gasta 1 leitura de IA</b> por arquivo. Se a IA não achar nada, não gasta.</span>' : ''}</div></div>` : ''}
@@ -6863,7 +6938,7 @@ function renderFatura(){
     <div class="row fi-bts" style="justify-content:flex-end;gap:8px;">
       ${fi.itens.length ? '<button class="btn btn-ghost" type="button" data-fi="outro">Outro arquivo</button>' : ''}
       <button class="btn btn-secondary" type="button" data-fi="fechar">Cancelar</button>
-      ${fi.itens.length ? `<button class="btn btn-primary" type="button" data-fi="salvar" ${!marc.length || fi.salvando ? 'disabled' : ''}>${fi.salvando ? 'Adicionando…' : `Adicionar ${plural(marc.length, 'compra')} ao cartão`}</button>` : ''}
+      ${fi.itens.length ? `<button class="btn btn-primary" type="button" data-fi="salvar" ${!(marc.length + ests.length) || fi.salvando ? 'disabled' : ''}>${fi.salvando ? 'Adicionando…' : `Adicionar ${[marc.length ? plural(marc.length, 'compra') : '', ests.length ? plural(ests.length, 'estorno') : ''].filter(Boolean).join(' e ') || '0 compras'} ao cartão`}</button>` : ''}
     </div>`;
   if (valoresOcultos) mascararValores();
 }
@@ -6891,22 +6966,28 @@ $('dlg2Body').addEventListener('click', async e => {
   if (b.dataset.fi === 'ajuda'){ fi.ajuda = !fi.ajuda; return renderFatura(); }
   if (b.dataset.fi === 'outro'){ fi.itens = []; fi.aviso = ''; return renderFatura(); }
   if (b.dataset.fi === 'salvar'){
-    const k = fiCartao(), lista = fi.itens.filter(i => i.sel && i.tipo === 'compra');
+    const k = fiCartao(), lista = fi.itens.filter(i => i.sel && i.tipo !== 'pagamento');
     if (!lista.length) return;
     fi.salvando = true; renderFatura();
-    let ok = 0, falhas = 0, ultimo = '';
+    let ok = 0, falhas = 0, ultimo = '', nEst = 0;
     const t0 = Date.now();
     for (const i of lista){
+      if (i.tipo === 'estorno'){
+        const { error } = await sb.rpc('salvar_estorno_fatura', { p_id: null, p_cartao: k.id, p_mes: fi.mk, p_valor: i.valor, p_desc: i.desc.slice(0, 200) });
+        if (error){ falhas++; ultimo = error.code === 'PGRST202' ? 'os estornos dependem de uma atualização do banco (supabase-estornos.sql).' : rpcMsg(error); }
+        else { nEst++; i.sel = false; i.dup = true; }
+        continue;
+      }
       const { error } = await sb.rpc('salvar_compra', { p_id: null, p_cartao: k.id, p_desc: i.desc.slice(0, 200), p_cat: i.cat || 'Outros',
         p_valor: r2(i.valor * i.parcelas), p_parcelas: i.parcelas, p_data: fiDataNaFatura(k, i.data, fi.mk, i.parcela), p_parcela_ini: i.parcela });
       if (error){ falhas++; ultimo = rpcMsg(error); } else { ok++; i.sel = false; i.dup = true; }
     }
     fi.salvando = false;
     // marca o que entrou agora como uma importação só (para dar para excluir tudo junto); banco sem o SQL 41: segue sem marcar
-    if (ok > 1 && state.cart4){ try { await sb.rpc('marcar_lote', { p_lote: crypto.randomUUID(), p_cartao: k.id, p_segundos: Math.min(900, Math.ceil((Date.now() - t0) / 1000) + 10) }); } catch(e){} }
+    if (ok + nEst > 1 && state.cart4){ try { await sb.rpc('marcar_lote', { p_lote: crypto.randomUUID(), p_cartao: k.id, p_segundos: Math.min(900, Math.ceil((Date.now() - t0) / 1000) + 10) }); } catch(e){} }
     await loadCartoes(); render();
-    if (!falhas){ closeDlg2(); return toast(`${plural(ok, 'compra')} adicionada${ok === 1 ? '' : 's'} ao cartão ${k.nome}.`, true); }
-    fi.aviso = `${ok} adicionada${ok === 1 ? '' : 's'}; ${falhas} não deu${falhas === 1 ? '' : 'ram'}: ${esc(ultimo)}`;
+    if (!falhas){ closeDlg2(); return toast(`${[ok ? plural(ok, 'compra') : '', nEst ? plural(nEst, 'estorno') : ''].filter(Boolean).join(' e ')} no cartão ${k.nome}.`, true); }
+    fi.aviso = `${ok + nEst} ${ok + nEst === 1 ? 'entrou' : 'entraram'}; ${falhas} não deu${falhas === 1 ? '' : 'ram'}: ${esc(ultimo)}`;
     renderFatura();
   }
 });
