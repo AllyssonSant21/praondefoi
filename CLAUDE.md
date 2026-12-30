@@ -16,7 +16,7 @@ App **Pra Onde Foi?**: controle financeiro em PWA (HTML/CSS/JS puro, sem build),
 - Commits terminam com as linhas de coautoria que o ambiente indicar.
 
 ## Como publicar
-1. Editar em `hmgbase/` (app.js, index.html). Subir o cache: `app.js?v=N` (hoje **v188** no HMG e no prod) e `entender.js?v=N` (hoje **v9** no HMG e no prod) no `hmgbase/index.html`.
+1. Editar em `hmgbase/` (app.js, index.html). Subir o cache: `app.js?v=N` (hoje **v189** no HMG e no prod) e `entender.js?v=N` (hoje **v9** no HMG e no prod) no `hmgbase/index.html`.
 2. `python3 ferramentas/rotas.py hmgbase` (copia o index para as pastas das abas: geral/, lancamentos/, cartoes/, contas/, metas/, investimentos/).
 3. Commit + push em `main` → HMG no ar.
 4. Prod (só com ok): rodar da raiz `python3 ferramentas/promover.py` (gera index/app/privacidade/termos/tema.js/entender.js do prod, troca banco e chaves, tira os blocos `<!--BOT-->…<!--/BOT-->` da capa, põe o bot `@Praondefoi_bot`) → commit + push.
@@ -34,9 +34,11 @@ App **Pra Onde Foi?**: controle financeiro em PWA (HTML/CSS/JS puro, sem build),
 - **Liberação por conta:** o admin liga IA, Detetive e Fundador no **⋮** de cada conta no painel. Quem não foi liberado não vê nada, e o banco recusa. Admin sempre tem tudo.
 
 ## Planos e limites decididos
-- **Decidido em 14/11/2026:** plano **único de R$ 15,90/mês** (app + Telegram sem limite + WhatsApp + IA). Substitui Básico/Completo.
-- WhatsApp: **120 respostas/mês** por pessoa (licença) (conta respostas do bot, não só lançamentos; zera dia 1º). IA: 30 leituras/mês. Admin ajusta por conta. Banco: `supabase-limite120.sql` (fundador também 120).
-- **Licenças (ideia aprovada, falta construir):** a pessoa escolhe quantas pessoas vão usar. 1 pessoa = R$ 15,90; 2 ou mais = **R$ 12,95 por pessoa** (≈18,6% de desconto; 2 = R$ 25,90, 3 = R$ 38,85, 4 = R$ 51,80). O assinante adiciona o e-mail de cada pessoa. No Stripe: um produto só, preço por volume (1 unid. 15,90; 2+ unid. 12,95 cada) com quantidade = licenças.
+- **Decidido em 14/11/2026:** plano único. **Preço mudado pelo dono em 30/12/2026: R$ 12,90/mês** (antes 15,90) (app + Telegram sem limite + WhatsApp + IA). Substitui Básico/Completo.
+- **WhatsApp sem limite de mensagens (decidido em 30/12/2026, v189):** a API não oficial não cobra por mensagem; precisa do `supabase-wa-sem-limite.sql` (item 43) no HMG e no prod. A IA continua com 30 leituras/mês. O Adicional perde a parte do WhatsApp: rever antes da cobrança. Ideia oferecida: trava contra robô respondendo robô.
+- *(antes de 30/12)* WhatsApp: **120 respostas/mês** por pessoa (licença) (conta respostas do bot, não só lançamentos; zera dia 1º). IA: 30 leituras/mês. Admin ajusta por conta. Banco: `supabase-limite120.sql` (fundador também 120).
+- **⚠️ Licenças a rever:** com 12,90 para 1 pessoa, os 12,95 por pessoa de 2+ ficam mais caros; o dono precisa definir o preço novo de 2+. E falta trocar o preço no Stripe (`pof_licenca_mensal`), hoje ainda 15,90/12,95.
+- **Licenças (ideia aprovada, falta construir; valores antigos):** a pessoa escolhe quantas pessoas vão usar. 1 pessoa = R$ 15,90; 2 ou mais = **R$ 12,95 por pessoa** (≈18,6% de desconto; 2 = R$ 25,90, 3 = R$ 38,85, 4 = R$ 51,80). O assinante adiciona o e-mail de cada pessoa. No Stripe: um produto só, preço por volume (1 unid. 15,90; 2+ unid. 12,95 cada) com quantidade = licenças.
 - **Adicional (decidido):** R$ 4,90/mês somado à assinatura (mesma fatura), dá **+60 respostas no WhatsApp e +30 leituras de IA** por mês. A pessoa liga/desliga quando quiser. No Stripe: produto "Adicional" recorrente mensal R$ 4,90 (item extra na assinatura).
 - **Teste grátis (decidido):** 7 dias **sem pedir cartão** (controlado no nosso banco, Stripe só entra ao assinar), só **app + Telegram** (sem WhatsApp e sem IA). Ao acabar, aparece a **tela de preços** para assinar. Na tela **Limites**, botão para contratar o **Adicional**. (Telas: mandar prévia antes de construir.)
 - Cobrança: Stripe. Área restrita (teste) com 2 produtos (15/11): "Pra Onde Foi?" (volume: 1 = 15,90; 2+ = 12,95/unid., chave de pesquisa `pof_licenca_mensal`) e "Pra Onde Foi? Adicional" (4,90/mês, chave `pof_adicional_mensal`). Usar as chaves de pesquisa no código (iguais na produção). Pagamento numa tela nossa com os campos do Stripe (Payment Element); cartão nunca passa pelo app. Chaves `sk_…`/`whsec_…` só nos Secrets do Supabase. Tarifas (nov/2026): cartão 3,99% + R$ 0,39, Pix 1,19%, Billing 0,7%.

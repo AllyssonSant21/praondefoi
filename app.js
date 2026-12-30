@@ -5237,13 +5237,10 @@ function openLimites(){
   renderLimites();
 }
 async function renderLimites(){
-  const [ia, wa] = await Promise.all([
-    sb.rpc('ia_meu_saldo').then(r => r.error ? null : r.data, () => null),
-    BOT_LIGADO ? sb.rpc('bot_meu_saldo').then(r => r.error ? null : r.data, () => null) : null,
-  ]);
+  const ia = await sb.rpc('ia_meu_saldo').then(r => r.error ? null : r.data, () => null);
   if (dlg2.tipo !== 'limites') return;
   const el = $('dlg2Body');
-  if (!ia && !wa){ el.innerHTML = '<p class="hint" style="margin:0;">Não foi possível ver seus limites agora. Tente de novo em instantes.</p>'; return; }
+  if (!ia){ el.innerHTML = '<p class="hint" style="margin:0;">Não foi possível ver seus limites agora. Tente de novo em instantes.</p>'; return; }
   const hoje = new Date(), prox = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 1);
   const renova = `1º de ${MONTHS[prox.getMonth()].toLowerCase()}`;
   const barra = (titulo, usadas, limite, extra) => {
@@ -5252,12 +5249,11 @@ async function renderLimites(){
       <span class="bar"><i style="width:${pct}%${pct >= 100 ? ';background:#d23b3b' : ''}"></i></span>
       <small>${usadas >= limite ? 'Acabou este mês. ' : ''}${extra}</small></div>`;
   };
-  el.innerHTML = `<p class="hint" style="margin:0;">Algumas coisas têm limite por mês porque custam para o app. Renova em <b>${renova}</b>.</p>
+  el.innerHTML = `<p class="hint" style="margin:0;">A leitura por IA tem limite por mês porque custa para o app. Renova em <b>${renova}</b>.</p>
     <div style="display:flex;flex-direction:column;gap:10px;">
-      ${ia ? barra('📷 Leituras de foto, PDF e áudio', ia.usadas, ia.limite, 'Feitas pela IA no app e no Detetive.') : ''}
-      ${wa ? barra('💬 Mensagens do Detetive no WhatsApp', wa.usadas, wa.limite, 'Cada resposta do Detetive no WhatsApp conta 1.') : ''}
+      ${barra('📷 Leituras de foto, PDF e áudio', ia.usadas, ia.limite, 'Feitas pela IA no app e no Detetive.')}
     </div>
-    <p class="hint" style="margin:0;">✅ <b>Sem limite:</b> lançar pelo app, texto, voz, extrato do banco${BOT_LIGADO ? ' e o Detetive no Telegram' : ''}.</p>`;
+    <p class="hint" style="margin:0;">✅ <b>Sem limite:</b> lançar pelo app, texto, voz, extrato do banco${BOT_LIGADO ? ` e o Detetive ${WA_BOT ? 'no Telegram e no WhatsApp' : 'no Telegram'}` : ''}.</p>`;
 }
 
 /* ---------- Detetive Grana (bot do WhatsApp e do Telegram) ---------- */
@@ -5323,7 +5319,7 @@ const BOT_IC_WA = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" s
 // explica os limites de cada canal (fica embaixo dos botões do Detetive)
 const botComoFunciona = () => `<details class="bot-info"><summary>Como funciona e limites</summary><dl>
   <dt>Telegram</dt><dd>Sem limite. Mande quantas mensagens quiser.</dd>
-  <dt>WhatsApp</dt><dd>120 respostas do Detetive por mês. O saldo vale o mês inteiro e zera no dia 1º. Avisamos quando chegar em 80%.</dd>
+  <dt>WhatsApp</dt><dd>Sem limite. Mande quantas mensagens quiser.</dd>
   <dt>Foto, PDF e áudio</dt><dd>Lidos com IA: 30 leituras por mês, em qualquer canal.</dd>
   <dt>No app</dt><dd>Sem limite.</dd></dl></details>`;
 let botQtd = 0;   // quantos canais estavam ligados quando a tela abriu (para saber quando ligou mais um)
@@ -5355,7 +5351,7 @@ async function renderBot(){
   };
   const lista = `<div class="bot-canais">
       ${canal('telegram', 'Telegram', tgV, linkTg, BOT_IC_TG, '#2a9fd8', 'Sem limite de mensagens')}
-      ${canal('whatsapp', 'WhatsApp', waV, linkWa, BOT_IC_WA, '#1fa855', 'Até 120 mensagens por mês')}
+      ${canal('whatsapp', 'WhatsApp', waV, linkWa, BOT_IC_WA, '#1fa855', 'Sem limite de mensagens')}
     </div>`;
   const podeLigar = !!cod && ((!tgV && linkTg) || (!waV && linkWa));
   const espera = podeLigar ? `<p class="hint" id="botEspera" style="margin:0;font-size:12.5px;">${lig.length ? 'Para ligar o outro canal, toque em <b>Conectar</b>.' : 'Toque em <b>Conectar</b> e, na conversa, em <b>Iniciar</b>.'} Esta tela avisa sozinha quando conectar.</p>` : '';
@@ -5364,16 +5360,6 @@ async function renderBot(){
     const nomes = [tgV ? 'ao seu <b>Telegram</b>' : '', waV ? `ao WhatsApp com final <b>${esc(waV.final || '')}</b>` : ''].filter(Boolean).join(' e ');
     const abrirTg = tgV && TG_BOT ? `https://t.me/${TG_BOT}` : '', abrirWa = waV && WA_BOT ? `https://wa.me/${WA_BOT}` : '';
     const dois = abrirTg && abrirWa;
-    let saldo = '';
-    if (waV){   // WhatsApp tem saldo de mensagens por mês (cada resposta custa)
-      const r = await sb.rpc('bot_meu_saldo');
-      if (!r.error && r.data){
-        const { usadas, limite } = r.data, pct = Math.min(100, Math.round(usadas / limite * 100));
-        saldo = `<div class="bot-saldo"><div><span>Mensagens no WhatsApp este mês</span><b>${usadas} de ${limite}</b></div>
-          <span class="bar"><i style="width:${pct}%"></i></span>
-          <small>${usadas >= limite ? 'Acabou este mês. Continue pelo app ou pelo Telegram, que não têm limite. Volta no dia 1º.' : 'Zera no dia 1º. O app e o Telegram não têm limite.'}</small></div>`;
-      }
-    }
     if (dlg2.tipo !== 'bot') return;
     $('dlg2Body').innerHTML = `
       <p style="margin:0;font-size:15px;">✅ Conectado ${nomes}.</p>
@@ -5383,7 +5369,7 @@ async function renderBot(){
         ${abrirWa ? `<a class="btn ${abrirTg ? 'btn-secondary' : 'btn-primary'} btn-sm" href="${abrirWa}" target="_blank" rel="noopener">${dois ? 'Abrir WhatsApp' : 'Abrir conversa'}</a>` : ''}
         ${outro ? `<button class="btn btn-secondary btn-sm" type="button" data-act="botCtl">Anotar em "${esc(atual.nome)}"</button>` : ''}
       </div>
-      ${lista}${espera}${saldo}${botComoFunciona()}`;
+      ${lista}${espera}${botComoFunciona()}`;
   } else {
     if (!cod){ $('dlg2Body').innerHTML = '<p class="hint" style="margin:0;">Não foi possível gerar o código agora. Tente de novo em instantes.</p>'; return; }
     $('dlg2Body').innerHTML = `
@@ -6095,7 +6081,7 @@ async function openConta(id){
   const tem = u.ia_padrao != null;   // banco já tem IA e limites
   const chave = (act, on, titulo, sub, extra = '') => `<button type="button" class="adm-chave" role="switch" aria-checked="${on}" data-adm="${act}" data-sim="${on ? '0' : '1'}" ${d} ${extra}>
       <span><b>${titulo}</b><small>${sub}</small></span><i aria-hidden="true"></i></button>`;
-  const iaLim = u.ia_limite ?? u.ia_padrao, waLim = u.ia_padrao != null ? (u.wa_limite ?? u.wa_padrao) : null;
+  const iaLim = u.ia_limite ?? u.ia_padrao;
   openDlg2('Conta', nome, `
     ${u.nome ? `<p class="hint" style="margin:-6px 0 0;">${esc(u.nome)} · desde ${new Date(u.criado_em).toLocaleDateString('pt-BR')}</p>` : ''}
     <div class="adm-sec"><h4>Liberar recursos</h4>
@@ -6107,7 +6093,7 @@ async function openConta(id){
     </div>
     ${tem && u.status === 'aprovado' ? `<div class="adm-sec"><h4>Limites do mês</h4>
       <button type="button" class="adm-linha" data-adm="ialimite" ${d} data-lim="${u.ia_limite ?? ''}" data-padrao="${u.ia_padrao}"><span>📷 Leituras de IA</span><b>${u.ia_usadas || 0} de ${iaLim}</b><em>Mudar</em></button>
-      <button type="button" class="adm-linha" data-adm="walimite" ${d} data-lim="${u.wa_limite ?? ''}" data-padrao="${u.wa_padrao}"><span>💬 Respostas no WhatsApp</span><b>${u.wa_usadas || 0} de ${waLim}</b><em>Mudar</em></button>
+      <p class="hint" style="margin:0;">💬 WhatsApp sem limite: <b>${u.wa_usadas || 0}</b> ${(u.wa_usadas || 0) === 1 ? 'resposta' : 'respostas'} este mês.</p>
     </div>` : ''}
     <div class="adm-sec"><h4>Conta</h4>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
@@ -6148,19 +6134,6 @@ async function acaoAdmin(e){
     ({ error } = await sb.rpc('admin_definir_ia_limite', { alvo: id, p_limite: n }));
     if (error){ b.disabled = false; return toast(rpcMsg(error)); }
     toast(n === null ? `Voltou para o padrão (${padrao} por mês).` : `${b.dataset.email}: ${n} leituras de IA por mês.`, true);
-    return loadUsers();
-  }
-  if (act === 'walimite'){
-    const padrao = Number(b.dataset.padrao);
-    const v = await pedirTexto('Mensagens no WhatsApp por mês', `Quantas respostas do Detetive no WhatsApp ${b.dataset.email} pode receber por mês. Cada uma custa cerca de R$ 0,035. Deixe vazio para usar o padrão (${padrao}).`,
-      { rotulo: 'Respostas por mês', tipo: 'number', modo: 'numeric', valor: b.dataset.lim, placeholder: String(padrao), okTxt: 'Salvar', vazioOk: true });
-    if (v === null) return;
-    const n = String(v).trim() === '' ? null : Math.round(Number(v));
-    if (n !== null && !(n >= 0 && n <= 3000)) return toast('Use um número de 0 a 3000.');
-    b.disabled = true;
-    ({ error } = await sb.rpc('admin_definir_wa_limite', { alvo: id, p_limite: n }));
-    if (error){ b.disabled = false; return toast(rpcMsg(error)); }
-    toast(n === null ? `Voltou para o padrão (${padrao} por mês).` : `${b.dataset.email}: ${n} respostas por mês no WhatsApp.`, true);
     return loadUsers();
   }
   if (act === 'lib-ia' || act === 'lib-bot'){
