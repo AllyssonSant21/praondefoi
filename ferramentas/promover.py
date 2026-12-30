@@ -4,6 +4,7 @@ import os
 R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))+'/'
 HMG_REF,PROD_REF='ocasqtkfzddskvguuwkr','syffvgczgukoickcprni'
 PROD_TG_BOT='Praondefoi_bot'   # @ do bot do Telegram do PROD (sem @); vazio = aparece 'Em breve'
+PROD_WA_BOT='556631993676'   # número do bot do WhatsApp do PROD (só dígitos, com 55); vazio = aparece 'Em breve'
 HMG_KEY,PROD_KEY='sb_publishable_2w23PbGgEhhWTQYUAf-erw_af2TTyku','sb_publishable_r8xTsMwtJbJ64IVZP5-RBw_S53BVlkr'
 s=open(R+'hmgbase/index.html').read()
 def rep(a,b,cnt=None):
@@ -31,6 +32,7 @@ open(R+'index.html','w').write(s)
 j=open(R+'hmgbase/app.js').read()
 for a,b in [("if (false && 'serviceWorker' in navigator && location.protocol === 'https:'){   // HMG: sem app instalável","if ('serviceWorker' in navigator && location.protocol === 'https:'){"),
             ("// HMG usa um banco só de testes (projeto Supabase separado do oficial)\n",""),(HMG_REF,PROD_REF),(HMG_KEY,PROD_KEY),
+            ("const WA_BOT = '';", f"const WA_BOT = '{PROD_WA_BOT}';"),
             ("const TG_BOT = 'praondefoi_teste_bot';", f"const TG_BOT = '{PROD_TG_BOT}';")]:   # o Detetive no prod é liberado conta por conta pelo admin
     assert j.count(a)==1,(a,j.count(a)); j=j.replace(a,b)
 assert HMG_REF not in j and HMG_KEY not in j

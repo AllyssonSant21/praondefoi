@@ -16,7 +16,7 @@ App **Pra Onde Foi?**: controle financeiro em PWA (HTML/CSS/JS puro, sem build),
 - Commits terminam com as linhas de coautoria que o ambiente indicar.
 
 ## Como publicar
-1. Editar em `hmgbase/` (app.js, index.html). Subir o cache: `app.js?v=N` (hoje **v187** no HMG e no prod) e `entender.js?v=N` (hoje **v9** no HMG e no prod) no `hmgbase/index.html`.
+1. Editar em `hmgbase/` (app.js, index.html). Subir o cache: `app.js?v=N` (hoje **v188** no HMG e no prod) e `entender.js?v=N` (hoje **v9** no HMG e no prod) no `hmgbase/index.html`.
 2. `python3 ferramentas/rotas.py hmgbase` (copia o index para as pastas das abas: geral/, lancamentos/, cartoes/, contas/, metas/, investimentos/).
 3. Commit + push em `main` → HMG no ar.
 4. Prod (só com ok): rodar da raiz `python3 ferramentas/promover.py` (gera index/app/privacidade/termos/tema.js/entender.js do prod, troca banco e chaves, tira os blocos `<!--BOT-->…<!--/BOT-->` da capa, põe o bot `@Praondefoi_bot`) → commit + push.
@@ -28,8 +28,8 @@ App **Pra Onde Foi?**: controle financeiro em PWA (HTML/CSS/JS puro, sem build),
 - IA: Gemini `gemini-3.5-flash-lite` (principal) e `gemini-3.8-flash` (reserva); os 2.5 não aceitam projetos novos. Hoje usa a chave **grátis** (só o dono e um sócio testam no prod). Antes de abrir para usuários: plano pago + limite de gasto.
 - Foto/PDF/áudio lido com clareza é **lançado direto** (pede confirmação só se a IA ficar em dúvida). Nome da loja; nunca cidade/endereço (vira "Compras de mercado", "Compras diversas"...).
 - Lançamentos do bot guardam `origem` (telegram, whatsapp, telegram_ia, whatsapp_ia) e o app mostra um 🤖 com a explicação.
-- **WhatsApp não oficial (Evolution API 2.3.8, a última sem licença):** VPS da EletricHost, `/opt/evolution`, endereço `zap.praondefoiapp.com.br`, instância `detetive`. Função `supabase/functions/whatsapp-evolution/` (no HMG o endereço é `/clever-task`, por isso o segredo `EVO_PUBLIC_URL`). Segredos: `EVO_URL`, `EVO_KEY`, `EVO_INSTANCIA`, `EVO_SECRET`, `EVO_PUBLIC_URL`. Um número aponta para um lugar só (HMG ou prod). O bot só responde, nunca começa conversa. **Situação em 30/12:** ligado ao HMG, número (Numio) em uso normal por uns dias antes de ler o QR Code; prod ainda não.
-- WhatsApp no app: ainda **sem número** (`WA_BOT` vazio) → aparece "Em breve". Telegram e WhatsApp podem ficar ligados juntos (um de cada).
+- **WhatsApp não oficial (Evolution API 2.3.8, a última sem licença):** VPS da EletricHost, `/opt/evolution`, endereço `zap.praondefoiapp.com.br`, instância `detetive`. Função `supabase/functions/whatsapp-evolution/` (no HMG o endereço é `/clever-task`, por isso o segredo `EVO_PUBLIC_URL`). Segredos: `EVO_URL`, `EVO_KEY`, `EVO_INSTANCIA`, `EVO_SECRET`, `EVO_PUBLIC_URL`. Um número aponta para um lugar só (HMG ou prod). O bot só responde, nunca começa conversa. **Situação em 30/12:** o dono decidiu ligar direto no prod, só para ele testar (não divulgar ainda); falta confirmar que conectou.
+- WhatsApp no app: o número do prod fica em `PROD_WA_BOT` no `promover.py` (v188, 30/12; só aparece para conta liberada). No HMG o `WA_BOT` fica vazio → "Em breve". Telegram e WhatsApp podem ficar ligados juntos (um de cada).
 - **Aviso de aparelho novo (HMG v133; prod desde 16/11):** o app guarda um código por navegador (`pof-aparelho`) e chama `registrar_aparelho`; se é novo e não é o primeiro, chama a função `supabase/functions/aviso-login/index.ts` (Verify JWT LIGADO, independente do montar.py), que manda e-mail pela Resend (segredo `RESEND_KEY`; `APP_URL`/`APP_ORIGENS` no HMG). Só nome do aparelho e datas são guardados (sem IP/cidade). HMG e prod configurados em 16/11 (SQL + função + `RESEND_KEY`; no prod a chave da Resend é separada da do HMG).
 - **Liberação por conta:** o admin liga IA, Detetive e Fundador no **⋮** de cada conta no painel. Quem não foi liberado não vê nada, e o banco recusa. Admin sempre tem tudo.
 
