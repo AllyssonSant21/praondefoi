@@ -51,6 +51,7 @@ Funciona no navegador do computador e do celular, e pode ser instalado como app
   40. `supabase-limites-lanc.sql` — o banco recusa lançamento acima de R$ 9.999.999,99 ou com data antes de 1990 ou mais de 5 anos à frente.
   41. `supabase-compras-lote.sql` — apagar só uma parcela de uma compra no cartão e apagar a fatura importada inteira (colunas `pular` e `lote`).
   42. `supabase-estornos.sql` — estorno na fatura do cartão (ajuste com valor negativo, que desconta do total).
+  43. `supabase-wa-sem-limite.sql` — Detetive no WhatsApp sem limite de mensagens (a leitura por IA continua com o limite dela).
   - `supabase-prod-detetive-ia.sql` — **só para o prod**: junta os scripts do Detetive e da IA (19 a 23, 27 a 30, 32 e 33) num só; pode rodar de novo.
 - **Projeto novo (ex.: banco de testes do HMG):** `supabase-hmg-tudo.sql` junta os scripts 1 a 40 na ordem (menos o `supabase-hmg-convidados.sql`); ative pg_net e pg_cron antes e rode uma vez só.
 - **App instalável:** `manifest.webmanifest`, `sw.js` e a pasta `icons/`.
