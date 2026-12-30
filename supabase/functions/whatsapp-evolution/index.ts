@@ -510,13 +510,24 @@ const NAO_ENTENDI = [
   'Tenta assim: *mercado 50* ou *uber 23,90 ontem*.',
   'Mande *ajuda* pra ver tudo que eu sei fazer.',
 ].join('\n');
-export const BOAS_VINDAS = (nome: string, controle: string) => [
-  `🕵️ Caso aberto${nome ? ', ' + nome : ''}! Agora é comigo.`,
-  `Vou anotar tudo em *${controle}*.`,
+// primeira mensagem depois de conectar: confirma a conta, ensina a usar e explica a segurança
+export const BOAS_VINDAS = (nome: string, controle: string, canal = '') => [
+  `✅ *Conta conectada${nome ? ', ' + nome : ''}!*`,
+  `Eu sou o *Detetive Grana* 🕵️ e vou anotar tudo em *${controle}*.`,
   '',
-  'Me manda o primeiro gasto do seu jeito, tipo *mercado 50* ou *uber 23,90 ontem*.',
+  '*Como usar:* me conte o gasto do seu jeito.',
+  '• mercado 50',
+  '• luz 180 vence dia 20',
+  '• resumo do mês',
+  'Errei? Mande *desfazer*. Para ver tudo, mande *ajuda*.',
   '',
-  'Ainda estou aprendendo 🌱 Se eu errar, me corrige que eu aprendo com você. Mande *ajuda* quando quiser.',
+  '🔒 *Sua segurança*',
+  ...(canal === 'WhatsApp' ? ['• *Salve este número* como Detetive Grana. Assim você sabe que sou eu.'] : []),
+  '• Eu *nunca* peço senha, CPF, cartão ou dados do banco. Se alguém pedir em meu nome, é golpe.',
+  '• Não entro no seu banco: só anoto o que *você* me manda.',
+  '• Quer parar? Desligue quando quiser no app, na bolinha do *Detetive*.',
+  '',
+  'Vamos começar? Me mande o seu primeiro gasto 😉',
 ].join('\n');
 
 export function textoLancado(ls: Lanc[], controle: string, hoje: string): string {
@@ -985,7 +996,7 @@ export async function tratar(c: Canal) {
 
   if (cmd.tipo === 'codigo') {
     const r = await rpc('bot_vincular', { p_wa: c.id, p_msg: c.msgId, p_codigo: cmd.codigo });
-    if (r?.ok) return c.enviar(BOAS_VINDAS(r.nome ? r.nome.split(' ')[0] : '', r.controle_nome));
+    if (r?.ok) return c.enviar(BOAS_VINDAS(r.nome ? r.nome.split(' ')[0] : '', r.controle_nome, c.nome));
     if (r?.erro === 'nao_liberado') return c.enviar('🕵️ O Detetive Grana ainda não foi liberado pra sua conta. Fale com o administrador do app.');
     if (r?.erro === 'outro_numero') return c.enviar('🕵️ Esse código foi pedido pra outro celular. Confira o número no app (bolinha do *Detetive*, no canto da tela) e tente de novo.');
     if (r?.erro === 'bloqueado') return c.enviar('⏳ Muitas tentativas com código errado. Espere 1 hora e gere um código novo no app.');
